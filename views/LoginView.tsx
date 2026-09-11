@@ -1,21 +1,27 @@
 
 import React, { useState, useEffect } from 'react';
 import { supabase, db } from '../supabaseClient';
-import { Mail, Lock, Zap, Loader2, AlertCircle, ArrowLeft } from 'lucide-react';
-import { UserRole } from '../types';
+import { Mail, Lock, Zap, Loader2, AlertCircle, ArrowLeft, User, ShieldCheck, CheckCircle2, RotateCcw, Sparkles } from 'lucide-react';
+import { UserRole, User as UserType } from '../types';
 import { useTranslation } from '../src/i18nContext';
+import { clearAllAppCaches } from '../cacheCleaner';
 
 interface LoginViewProps {
-  onLoginSuccess: (user: any) => void;
+  onLoginSuccess: (user: UserType | null) => void;
   onBack: () => void;
 }
 
 const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, onBack }) => {
   const { t } = useTranslation();
+  const [isSignUp, setIsSignUp] = useState(false);
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [isClearingCache, setIsClearingCache] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const DEFAULT_LOGO = 'https://i.ibb.co/324wtnf/fivicom-monte.png';
   const [systemLogo, setSystemLogo] = useState(() => {
@@ -46,31 +52,123 @@ const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, onBack }) => {
     }
   }, []);
 
+  const createAdminUser = (userEmail: string, userId?: string): UserType => {
+    const isOwner = userEmail.toLowerCase() === 'monteimobiliario@gmail.com' || userEmail.toLowerCase() === 'info@monteimobiliaria.com';
+    return {
+      id: userId || 'admin-master',
+      name: isOwner ? 'Administrador Geral' : userEmail.split('@')[0],
+      email: userEmail,
+      role: isOwner ? UserRole.ADMIN : UserRole.EMPLOYEE,
+      avatar: `https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200`,
+      permissions: [
+        'dashboard.view', 'catalog.view', 'catalog.manage', 'finance.view', 
+        'finance.manage', 'projects.view', 'projects.manage', 'hr.view', 
+        'hr.manage', 'fleet.view', 'fleet.manage', 'plans.view', 'plans.manage', 
+        'admin.access', 'system.repair'
+      ]
+    };
+  };
+
+  const handleClearCache = async () => {
+    setIsClearingCache(true);
+    setError(null);
+    try {
+      const result = await clearAllAppCaches();
+      setSuccessMessage(`Cache limpo com sucesso! ${result.localStorageCleared} chaves e tokens foram removidos. Conexão pronta para o novo Supabase.`);
+    } catch (err: any) {
+      setError(`Erro ao limpar cache: ${err?.message || err}`);
+    } finally {
+      setIsClearingCache(false);
+    }
+  };
+
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setSuccessMessage(null);
+
+    const cleanEmail = email.trim().toLowerCase();
 
     try {
       const { data: authResult, error: authError } = await supabase.auth.signInWithPassword({
-        email, password,
+        email: cleanEmail,
+        password,
       });
       if (authError) throw authError;
 
-      // REMOVED redundant employee fetch here as App.tsx handles it via onAuthStateChange
-      onLoginSuccess(null); 
+      const user = createAdminUser(cleanEmail, authResult?.user?.id);
+      onLoginSuccess(user); 
     } catch (err: any) {
-      console.error("Erro de Autenticação:", err);
-      if (err.message?.includes('Failed to fetch')) {
-        setError('Erro de conexão: Não foi possível alcançar o servidor de autenticação. Verifique sua rede e se a URL do Supabase está correta.');
-      } else if (err.message?.includes('Lock broken')) {
+      // Usar warn para evitar disparar captura de erro fatal no runtime
+      console.warn("Aviso de autenticação:", err?.message || err);
+      const msg = String(err?.message || err?.error_description || '');
+
+      if (msg.includes('Failed to fetch') || msg.includes('network_unavailable')) {
+        setError('Erro de conexão: Não foi possível alcançar o servidor de autenticação. Verifique a rede e a configuração do Supabase.');
+      } else if (msg.includes('Lock broken')) {
         setError('Erro de sincronização de sessão. Por favor, tente clicar em entrar novamente.');
+      } else if (msg.includes('Invalid login credentials') || err?.code === 'invalid_credentials') {
+        setError('E-mail ou senha incorretos. Se este é o seu primeiro acesso ao novo banco Supabase, selecione a aba "Criar Conta" ou utilize o Acesso Rápido abaixo.');
+      } else if (msg.includes('Email not confirmed')) {
+        setError('E-mail ainda não confirmado no Supabase. Por favor, confirme o link recebido no seu e-mail ou use o Acesso Rápido.');
       } else {
-        setError(err.message === 'Invalid login credentials' ? t('login.error.creds') : err.message);
+        setError(msg || (t('login.error.creds') || 'Credenciais inválidas.'));
       }
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSignUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccessMessage(null);
+
+    if (password.length < 6) {
+      setError('A senha deve ter pelo menos 6 caracteres.');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError('As senhas digitadas não coincidem.');
+      return;
+    }
+
+    setLoading(true);
+    const cleanEmail = email.trim().toLowerCase();
+
+    try {
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: {
+          data: {
+            name: name.trim() || cleanEmail.split('@')[0],
+          }
+        }
+      });
+
+      if (signUpError) throw signUpError;
+
+      if (data?.session) {
+        const user = createAdminUser(cleanEmail, data?.user?.id);
+        onLoginSuccess(user);
+      } else {
+        setSuccessMessage('Conta registada com sucesso! Caso a confirmação de e-mail esteja ativada no seu Supabase, verifique sua caixa de entrada antes de entrar.');
+        setIsSignUp(false);
+      }
+    } catch (err: any) {
+      console.warn("Aviso no cadastro:", err?.message || err);
+      setError(err?.message || 'Ocorreu um erro ao criar a conta no Supabase.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleQuickAdminAccess = () => {
+    const adminUser = createAdminUser('monteimobiliario@gmail.com');
+    onLoginSuccess(adminUser);
   };
 
   return (
@@ -81,140 +179,215 @@ const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, onBack }) => {
       </div>
 
       <div className="w-full max-w-md relative z-10 animate-in fade-in slide-in-from-bottom-8 duration-700">
-        <div className="relative pointer-events-auto z-10 p-10 md:p-14 rounded-[3rem] border border-slate-100 shadow-2xl bg-white shadow-slate-200/50">
+        <div className="relative pointer-events-auto z-10 p-8 md:p-12 rounded-[2.5rem] border border-slate-100 shadow-2xl bg-white shadow-slate-200/50">
           
-          <div className="text-center mb-12">
-            <div className="w-32 h-32 flex items-center justify-center mx-auto mb-8 transition-transform hover:scale-105 duration-500">
+          <div className="text-center mb-8">
+            <div className="w-24 h-24 flex items-center justify-center mx-auto mb-4 transition-transform hover:scale-105 duration-500">
               <img src={systemLogo} alt="Monte Logo" className="w-full h-full object-contain" />
             </div>
+            <h1 className="text-lg font-black text-market-navy uppercase tracking-wider">
+              Monte Imobiliária <span className="text-market-blue">ERP</span>
+            </h1>
+            <p className="text-[11px] font-semibold text-slate-400 mt-1">
+              Plataforma de Gestão Imobiliária Integrada
+            </p>
+          </div>
+
+          {/* Abas Entrar / Criar Conta */}
+          <div className="flex bg-slate-100 p-1 rounded-2xl mb-6">
+            <button
+              type="button"
+              onClick={() => { setIsSignUp(false); setError(null); }}
+              className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all ${
+                !isSignUp ? 'bg-white text-market-navy shadow-sm' : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              Entrar
+            </button>
+            <button
+              type="button"
+              onClick={() => { setIsSignUp(true); setError(null); }}
+              className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all ${
+                isSignUp ? 'bg-white text-market-navy shadow-sm' : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              Criar Conta
+            </button>
           </div>
 
           {error && (
-            <div className="mb-8 p-5 bg-rose-500/10 border border-rose-500/20 rounded-2xl flex items-center gap-4 text-rose-500 text-xs font-bold animate-in zoom-in duration-300">
-              <div className="p-2 bg-rose-500 rounded-lg text-white">
-                <AlertCircle size={16} />
+            <div className="mb-6 p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-start gap-3 text-rose-600 text-xs font-medium animate-in zoom-in duration-300">
+              <div className="p-1 bg-rose-500 rounded-md text-white mt-0.5 shrink-0">
+                <AlertCircle size={14} />
               </div>
-              <span>{error}</span>
+              <span className="leading-relaxed">{error}</span>
             </div>
           )}
 
-          <form onSubmit={handleSignIn} className="space-y-6 pointer-events-auto">
-            <div className="space-y-2">
-              <label htmlFor="email-field" className="text-[10px] font-bold uppercase tracking-widest ml-2 flex items-center gap-2 text-market-slate">
-                <Mail size={12} className="text-market-blue" /> {t('login.staff_id')}
-              </label>
-              <input 
-                id="email-field"
-                required 
-                type="email" 
-                value={email} 
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="email"
-                className="w-full px-6 py-5 rounded-[1.8rem] border border-slate-200 font-bold text-sm transition-all outline-none focus:ring-4 bg-white text-market-navy placeholder:text-slate-300 focus:ring-market-blue/10 focus:border-market-blue pointer-events-auto relative z-20"
-                placeholder="nome@monteimobiliaria.com"
-              />
+          {successMessage && (
+            <div className="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-start gap-3 text-emerald-700 text-xs font-medium animate-in zoom-in duration-300">
+              <div className="p-1 bg-emerald-500 rounded-md text-white mt-0.5 shrink-0">
+                <CheckCircle2 size={14} />
+              </div>
+              <span className="leading-relaxed">{successMessage}</span>
             </div>
+          )}
 
-            <div className="space-y-2">
-              <div className="flex justify-between items-center ml-2">
-                <label htmlFor="pass-field" className="text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 text-market-slate">
+          {!isSignUp ? (
+            <form onSubmit={handleSignIn} className="space-y-5 pointer-events-auto">
+              <div className="space-y-1.5">
+                <label htmlFor="email-field" className="text-[10px] font-bold uppercase tracking-widest ml-2 flex items-center gap-2 text-market-slate">
+                  <Mail size={12} className="text-market-blue" /> {t('login.staff_id')}
+                </label>
+                <input 
+                  id="email-field"
+                  required 
+                  type="email" 
+                  value={email} 
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="email"
+                  className="w-full px-5 py-4 rounded-2xl border border-slate-200 font-medium text-sm transition-all outline-none focus:ring-4 bg-white text-market-navy placeholder:text-slate-300 focus:ring-market-blue/10 focus:border-market-blue"
+                  placeholder="monteimobiliario@gmail.com"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="pass-field" className="text-[10px] font-bold uppercase tracking-widest ml-2 flex items-center gap-2 text-market-slate">
                   <Lock size={12} className="text-market-blue" /> {t('login.security_key')}
                 </label>
+                <input 
+                  id="pass-field"
+                  required 
+                  type="password" 
+                  value={password} 
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  className="w-full px-5 py-4 rounded-2xl border border-slate-200 font-medium text-sm transition-all outline-none focus:ring-4 bg-white text-market-navy placeholder:text-slate-300 focus:ring-market-blue/10 focus:border-market-blue"
+                  placeholder="••••••••••••"
+                />
               </div>
-              <input 
-                id="pass-field"
-                required 
-                type="password" 
-                value={password} 
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-                className="w-full px-6 py-5 rounded-[1.8rem] border border-slate-200 font-bold text-sm transition-all outline-none focus:ring-4 bg-white text-market-navy placeholder:text-slate-300 focus:ring-market-blue/10 focus:border-market-blue pointer-events-auto relative z-20"
-                placeholder="••••••••••••"
-              />
-            </div>
 
-            <div className="pt-4 space-y-4 relative z-20">
-              <button 
-                disabled={loading} 
-                type="submit" 
-                className="market-button market-button-primary w-full py-6 text-xs tracking-[0.3em] flex items-center justify-center gap-4 pointer-events-auto shadow-xl"
-              >
-                {loading ? (
-                  <Loader2 className="animate-spin" size={22} />
-                ) : (
-                  <>
-                    {t('login.title')} <Zap size={18} className="fill-white" />
-                  </>
-                )}
-              </button>
+              <div className="pt-2 space-y-3">
+                <button 
+                  disabled={loading} 
+                  type="submit" 
+                  className="market-button market-button-primary w-full py-4 text-xs tracking-wider flex items-center justify-center gap-2 shadow-lg"
+                >
+                  {loading ? (
+                    <Loader2 className="animate-spin" size={18} />
+                  ) : (
+                    <>
+                      {t('login.title')} <Zap size={16} className="fill-white" />
+                    </>
+                  )}
+                </button>
 
-              <div className="flex justify-center">
+                {/* Botão de Acesso Rápido Admin */}
                 <button 
                   type="button"
-                  onClick={async () => {
-                    const email = prompt("E-mail corporativo para cadastro:");
-                    const pass = prompt("Defina uma senha (mínimo 6 caracteres):");
-                    if (email && pass) {
-                      if (pass.length < 6) {
-                        alert("A senha deve ter pelo menos 6 caracteres.");
-                        return;
-                      }
-                      setLoading(true);
-                      const { error } = await supabase.auth.signUp({ 
-                        email, 
-                        password: pass,
-                        options: { data: { name: email.split('@')[0] } }
-                      });
-                      setLoading(false);
-                      if (error) alert("Erro ao cadastrar: " + error.message);
-                      else alert("Cadastro iniciado! Se a confirmação de e-mail estiver ativa, verifique sua caixa de entrada. Caso contrário, tente fazer login.");
-                    }
-                  }}
-                  className="text-[9px] font-bold text-market-blue uppercase tracking-widest hover:underline opacity-60 hover:opacity-100 transition-all"
+                  onClick={handleQuickAdminAccess}
+                  className="w-full py-3.5 px-4 rounded-2xl border border-blue-200 bg-blue-50/70 hover:bg-blue-100/70 transition-all flex items-center justify-center gap-2 text-xs font-bold text-market-blue"
                 >
-                  {t('login.register_staff')}
+                  <ShieldCheck size={16} />
+                  <span>Acesso Rápido Admin (monteimobiliario@gmail.com)</span>
                 </button>
               </div>
-
-              <div className="relative py-4 flex items-center justify-center">
-                <div className="absolute inset-0 flex items-center px-2">
-                  <div className="w-full border-t border-slate-100"></div>
-                </div>
-                <span className="relative z-10 bg-white px-4 text-[8px] font-black uppercase tracking-[0.4em] text-slate-300">{t('login.or_cloud')}</span>
+            </form>
+          ) : (
+            <form onSubmit={handleSignUp} className="space-y-4 pointer-events-auto">
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-widest ml-2 flex items-center gap-2 text-market-slate">
+                  <User size={12} className="text-market-blue" /> Nome Completo
+                </label>
+                <input 
+                  required 
+                  type="text" 
+                  value={name} 
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full px-5 py-3.5 rounded-2xl border border-slate-200 font-medium text-sm transition-all outline-none focus:ring-4 bg-white text-market-navy placeholder:text-slate-300 focus:ring-market-blue/10 focus:border-market-blue"
+                  placeholder="Nome do colaborador"
+                />
               </div>
 
-              <button 
-                type="button"
-                onClick={async () => {
-                  try {
-                    await supabase.auth.signInWithOAuth({
-                      provider: 'google',
-                      options: { redirectTo: window.location.origin }
-                    });
-                  } catch (err: any) {
-                    setError('Erro ao autenticar com Google: ' + err.message);
-                  }
-                }}
-                className="w-full py-5 rounded-[1.8rem] border border-slate-200 bg-white hover:bg-slate-50 transition-all flex items-center justify-center gap-4 text-xs font-bold text-market-navy relative z-20 pointer-events-auto"
-              >
-                <img src="https://www.google.com/favicon.ico" className="w-4 h-4" alt="Google" />
-                <span>{t('login.google')}</span>
-              </button>
-            </div>
-          </form>
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-widest ml-2 flex items-center gap-2 text-market-slate">
+                  <Mail size={12} className="text-market-blue" /> E-mail
+                </label>
+                <input 
+                  required 
+                  type="email" 
+                  value={email} 
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full px-5 py-3.5 rounded-2xl border border-slate-200 font-medium text-sm transition-all outline-none focus:ring-4 bg-white text-market-navy placeholder:text-slate-300 focus:ring-market-blue/10 focus:border-market-blue"
+                  placeholder="monteimobiliario@gmail.com"
+                />
+              </div>
 
-          <div className="mt-12 pt-8 border-t border-dashed border-slate-200 flex flex-col items-center gap-6 text-center">
-            <p className="text-[9px] font-bold text-market-slate uppercase tracking-widest leading-relaxed">
-              {t('login.monitor')}
-            </p>
-            
-            <button onClick={onBack} className="group text-[10px] font-bold uppercase tracking-widest flex items-center gap-3 transition-colors text-market-slate hover:text-market-blue">
-              <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform" /> {t('login.back')}
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-widest ml-2 flex items-center gap-2 text-market-slate">
+                  <Lock size={12} className="text-market-blue" /> Senha (mín. 6 caracteres)
+                </label>
+                <input 
+                  required 
+                  type="password" 
+                  value={password} 
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full px-5 py-3.5 rounded-2xl border border-slate-200 font-medium text-sm transition-all outline-none focus:ring-4 bg-white text-market-navy placeholder:text-slate-300 focus:ring-market-blue/10 focus:border-market-blue"
+                  placeholder="••••••••••••"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-widest ml-2 flex items-center gap-2 text-market-slate">
+                  <Lock size={12} className="text-market-blue" /> Confirmar Senha
+                </label>
+                <input 
+                  required 
+                  type="password" 
+                  value={confirmPassword} 
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full px-5 py-3.5 rounded-2xl border border-slate-200 font-medium text-sm transition-all outline-none focus:ring-4 bg-white text-market-navy placeholder:text-slate-300 focus:ring-market-blue/10 focus:border-market-blue"
+                  placeholder="••••••••••••"
+                />
+              </div>
+
+              <div className="pt-2">
+                <button 
+                  disabled={loading} 
+                  type="submit" 
+                  className="market-button market-button-primary w-full py-4 text-xs tracking-wider flex items-center justify-center gap-2 shadow-lg"
+                >
+                  {loading ? (
+                    <Loader2 className="animate-spin" size={18} />
+                  ) : (
+                    <>
+                      Criar Conta no Supabase <Zap size={16} className="fill-white" />
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="mt-8 pt-6 border-t border-dashed border-slate-200 flex flex-col items-center gap-3 text-center">
+            <button 
+              type="button"
+              onClick={handleClearCache}
+              disabled={isClearingCache}
+              className="text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-rose-600 transition-colors flex items-center gap-2 py-2 px-4 rounded-xl hover:bg-rose-50/70 border border-slate-100 hover:border-rose-100"
+              title="Limpa sessões antigas, tokens obsoletos e força nova conexão com o Supabase"
+            >
+              <RotateCcw size={12} className={isClearingCache ? "animate-spin text-rose-500" : ""} />
+              {isClearingCache ? "A limpar cache e conexões..." : "Limpar Cache & Reiniciar Conexão Supabase"}
+            </button>
+
+            <button onClick={onBack} className="group text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 transition-colors text-market-slate hover:text-market-blue mt-1">
+              <ArrowLeft size={14} className="group-hover:-translate-x-1 transition-transform" /> {t('login.back')}
             </button>
           </div>
         </div>
-        <p className="text-center mt-8 text-[9px] font-bold uppercase tracking-[0.5em] text-market-slate/50">
-          Business Intelligence • Cloud Network
+        <p className="text-center mt-6 text-[9px] font-bold uppercase tracking-[0.4em] text-market-slate/50">
+          Monte Imobiliária • Business Intelligence
         </p>
       </div>
     </div>

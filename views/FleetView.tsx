@@ -51,7 +51,7 @@ const FleetView: React.FC = () => {
       if (error) throw error;
       setVehicles(data || []);
     } catch (err) {
-      console.error("Error fetching vehicles:", err);
+      console.warn("Aviso ao carregar veículos:", err);
     } finally {
       setLoading(false);
     }
@@ -88,7 +88,7 @@ const FleetView: React.FC = () => {
     try {
       await executeSave();
     } catch (err: any) {
-      console.error("Error saving vehicle:", err);
+      console.warn("Aviso ao salvar veículo:", err);
       alert("Erro ao salvar: " + err.message);
     } finally {
       setSaving(false);
@@ -102,7 +102,7 @@ const FleetView: React.FC = () => {
         if (error) throw error;
         fetchVehicles();
       } catch (err) {
-        console.error("Error deleting vehicle:", err);
+        console.warn("Aviso ao eliminar veículo:", err);
         alert("Erro ao eliminar: " + (err as any).message);
       }
     }

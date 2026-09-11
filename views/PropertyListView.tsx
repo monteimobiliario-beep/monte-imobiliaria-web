@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Filter, MapPin, Building2, Ruler, BedDouble, Bath, Search, Star, Maximize2, ChevronDown, CheckCircle2, ArrowRight, Loader2 } from 'lucide-react';
 import { supabase, db } from '../supabaseClient';
 import { Property, PropertyCategory } from '../types';
+import { DEFAULT_PROPERTIES } from '../constants';
 import { useBranding } from '../BrandingContext';
 import { useTranslation } from '../src/i18nContext';
 
@@ -55,8 +56,11 @@ const PropertyListView: React.FC<PropertyListViewProps> = () => {
     setLoading(true);
     try {
       const { data, error } = await db.catalog('properties').select('*').order('created_at', { ascending: false });
-      if (error) throw error;
-      setProperties((data || []).map((p: any) => {
+      if (error) {
+        console.warn("Aviso ao carregar catálogo da nuvem:", error?.message || error);
+      }
+      const rawList = (data && data.length > 0) ? data : DEFAULT_PROPERTIES;
+      setProperties(rawList.map((p: any) => {
         let mc: any = {};
         try {
           mc = p.map_coords ? (typeof p.map_coords === 'string' ? JSON.parse(p.map_coords) : p.map_coords) : {};
@@ -68,40 +72,9 @@ const PropertyListView: React.FC<PropertyListViewProps> = () => {
           old_price: p.old_price !== undefined && p.old_price !== null ? Number(p.old_price) : (mc.old_price !== undefined && mc.old_price !== null ? Number(mc.old_price) : undefined)
         };
       }));
-    } catch (err) {
-      console.error("Erro ao carregar imóveis:", err);
-      setProperties([
-        {
-          id: '1',
-          title: 'Vivenda de Luxo T4',
-          description: 'Magnífica vivenda com vista para o mar.',
-          price: 25000000,
-          location: 'Sommerschield, Maputo',
-          bathrooms: 4,
-          bedrooms: 4,
-          area: 450,
-          image: 'https://images.unsplash.com/photo-1613490493576-7fde63acd811?auto=format&fit=crop&q=80&w=800',
-          type: 'Casa',
-          deal_type: 'Venda',
-          is_promo: true,
-          old_price: 28000000,
-          created_at: new Date().toISOString()
-        },
-        {
-          id: '2',
-          title: 'Apartamento T3 Premium',
-          description: 'Apartamento moderno no centro da cidade.',
-          price: 150000,
-          location: 'Polana, Maputo',
-          bathrooms: 2,
-          bedrooms: 3,
-          area: 180,
-          image: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&q=80&w=800',
-          type: 'Apartamento',
-          deal_type: 'Aluguel',
-          created_at: new Date().toISOString()
-        }
-      ]);
+    } catch (err: any) {
+      console.warn("Utilizando imóveis locais de contingência:", err?.message || err);
+      setProperties(DEFAULT_PROPERTIES);
     } finally {
       setLoading(false);
     }

@@ -164,7 +164,7 @@ const HRView: React.FC = () => {
       const { data: vacData } = await db.hr('job_vacancies').select('*').order('created_at', { ascending: false });
       setVacancies(vacData || []);
     } catch (err: any) {
-      console.error(err);
+      console.warn("Aviso ao carregar colaboradores:", err);
     } finally {
       setLoading(false);
     }
@@ -184,7 +184,7 @@ const HRView: React.FC = () => {
         .order('created_at', { ascending: false });
       
       if (error) {
-        console.error("Error fetching job applications:", error);
+        console.warn("Aviso ao carregar candidaturas:", error);
         return;
       }
 
@@ -205,7 +205,7 @@ const HRView: React.FC = () => {
 
       setApplications(mapped);
     } catch (e) {
-      console.error(e);
+      console.warn("Aviso nas candidaturas:", e);
     }
   }
 
@@ -260,14 +260,14 @@ const HRView: React.FC = () => {
       if (editingVacId) {
         const { error, data } = await db.hr('job_vacancies').update(payload).eq('id', editingVacId).select();
         if (error) {
-           console.error("Supabase update error:", error);
+           console.warn("Aviso no update de vaga:", error);
            throw error;
         }
         console.log("Update success:", data);
       } else {
         const { error, data } = await db.hr('job_vacancies').insert([payload]).select();
         if (error) {
-           console.error("Supabase insert error:", error);
+           console.warn("Aviso no insert de vaga:", error);
            throw error;
         }
         console.log("Insert success:", data);
@@ -277,7 +277,7 @@ const HRView: React.FC = () => {
       await fetchVacancies();
       alert(editingVacId ? "Vaga actualizada com sucesso!" : "Vaga publicada com sucesso!");
     } catch (err: any) {
-      console.error("Critical error saving vacancy:", err);
+      console.warn("Aviso ao salvar vaga:", err);
       alert("Erro ao salvar vaga: " + (err.message || "Verifique a consola para mais detalhes"));
     } finally {
       setSaving(false);
@@ -310,7 +310,7 @@ const HRView: React.FC = () => {
       );
       setVacancyForm(prev => ({ ...prev, description: result }));
     } catch (error) {
-      console.error("AI Generation failed:", error);
+      console.warn("Aviso ao gerar descrição com IA:", error);
     } finally {
       setGeneratingAI(false);
     }
@@ -362,7 +362,7 @@ const HRView: React.FC = () => {
     try {
       await executeSave();
     } catch (err: any) {
-      console.error("Error saving employee:", err);
+      console.warn("Aviso ao salvar colaborador:", err);
       alert("Erro ao salvar colaborador: " + err.message);
     } finally { 
       setSaving(false); 
@@ -413,7 +413,7 @@ const HRView: React.FC = () => {
     try {
       await executeUpdate();
     } catch (e: any) {
-      console.error("Error updating application:", e);
+      console.warn("Aviso ao atualizar candidatura:", e);
       alert("Erro ao atualizar status: " + e.message);
     } finally {
       setSaving(false);

@@ -42,7 +42,7 @@ const ProjectsView: React.FC = () => {
       
       if (!error) setProjects(data || []);
     } catch (e) {
-      console.error(e);
+      console.warn("Aviso ao carregar projetos:", e);
     } finally {
       setLoading(false);
     }

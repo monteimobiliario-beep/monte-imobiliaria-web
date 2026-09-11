@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { db } from '../supabaseClient';
 import { Property } from '../types';
+import { DEFAULT_FEATURED_PROPERTIES } from '../constants';
 import { useBranding } from '../BrandingContext';
 import { useTranslation } from '../src/i18nContext';
 import { useNavigate } from 'react-router-dom';
@@ -44,8 +45,11 @@ const HomeView: React.FC = () => {
   async function fetchFeatured() {
     try {
       const { data, error } = await db.catalog('properties').select('*').eq('featured', true).limit(10);
-      if (error) throw error;
-      const activeFeatured = (data || [])
+      if (error) {
+        console.warn("Aviso ao carregar destaques da nuvem:", error?.message || error);
+      }
+      const rawList = (data && data.length > 0) ? data : DEFAULT_FEATURED_PROPERTIES;
+      const activeFeatured = rawList
         .map((p: any) => {
           let mc: any = {};
           try {
@@ -62,8 +66,11 @@ const HomeView: React.FC = () => {
         .slice(0, 4);
       setFeaturedProperties(activeFeatured);
     } catch (err: any) {
-      console.error("Erro ao carregar destaques:", err?.message || err);
-    } finally { setLoading(false); }
+      console.warn("Utilizando destaques locais de contingência:", err?.message || err);
+      setFeaturedProperties(DEFAULT_FEATURED_PROPERTIES.slice(0, 4));
+    } finally { 
+      setLoading(false); 
+    }
   }
 
   return (

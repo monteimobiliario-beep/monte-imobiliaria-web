@@ -111,7 +111,7 @@ const DashboardView: React.FC = () => {
       setAiInsight(insight);
       setLastSync(new Date().toLocaleTimeString());
     } catch (error: any) {
-      console.error("Dashboard Sync Error:", error);
+      console.warn("Aviso na sincronização do Dashboard:", error?.message || error);
     } finally {
       setLoading(false);
       setIsSyncing(false);

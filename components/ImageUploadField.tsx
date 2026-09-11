@@ -33,8 +33,8 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
       const publicUrl = await uploadImage(file);
       onChange(publicUrl);
     } catch (err: any) {
-      console.error("Upload error:", err);
-      setError(err.message || 'Falha no upload');
+      console.warn("Aviso no processamento de imagem:", err?.message || err);
+      setError(err?.message || 'Falha no processamento da imagem');
     } finally {
       setIsUploading(false);
     }

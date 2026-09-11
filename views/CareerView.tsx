@@ -31,8 +31,8 @@ const CareerView: React.FC = () => {
         .eq('status', 'Open')
         .order('created_at', { ascending: false });
       if (!error) setVacancies(data || []);
-    } catch (err) {
-      console.error("Error fetching jobs:", err);
+    } catch (err: any) {
+      console.warn("Aviso ao carregar vagas de emprego:", err?.message || err);
     } finally {
       setLoading(false);
     }
@@ -70,13 +70,13 @@ const CareerView: React.FC = () => {
       const { error } = await db.hr('job_applications').insert([payload]);
       
       if (error) {
-        console.error("Supabase insert error:", error);
+        console.warn("Aviso ao inserir candidatura:", error);
         throw error;
       }
       
       setApplyStatus('success');
     } catch (err: any) {
-      console.error("Erro na candidatura:", err);
+      console.warn("Aviso na candidatura:", err);
       setApplyStatus('error');
       alert("Erro ao submeter candidatura: " + (err.message || "Por favor, tente novamente."));
     } finally {

@@ -50,7 +50,7 @@ const BeneficiariesView: React.FC = () => {
       if (error) throw error;
       setBeneficiaries(data || []);
     } catch (e) {
-      console.error(e);
+      console.warn("Aviso ao carregar beneficiários:", e);
     } finally {
       setLoading(false);
     }

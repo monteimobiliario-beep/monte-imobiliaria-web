@@ -107,7 +107,7 @@ const FinanceView: React.FC = () => {
       if (projRes.data) setProjects(projRes.data);
 
     } catch (e) {
-      console.error(e);
+      console.warn("Aviso ao sincronizar finanças:", e);
     } finally {
       setLoading(false);
     }

@@ -99,7 +99,7 @@ const Header: React.FC<HeaderProps> = ({ user, onLogout, onOpenSidebar }) => {
           setResults(data);
         }
       } catch (err) {
-        console.error("Search error:", err);
+        console.warn("Aviso na busca global:", err);
       } finally {
         setIsSearching(false);
         setShowResults(true);

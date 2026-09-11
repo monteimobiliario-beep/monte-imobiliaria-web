@@ -9,6 +9,7 @@ import Header from './components/Header';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import { supabase, db } from './supabaseClient';
+import { clearAllAppCaches } from './cacheCleaner';
 
 // ERP Views
 import DashboardView from './views/DashboardView';
@@ -69,6 +70,27 @@ const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    // Check if user requested cache clearing via URL
+    if (typeof window !== 'undefined') {
+      const search = window.location.search.toLowerCase();
+      if (search.includes('clearcache') || search.includes('resetcache') || search.includes('limparcache')) {
+        clearAllAppCaches().then(() => {
+          window.history.replaceState({}, document.title, window.location.pathname);
+          window.location.reload();
+        });
+        return;
+      }
+
+      const handleCacheCleared = () => {
+        setCurrentUser(null);
+        lastFetchedEmail.current = null;
+      };
+      window.addEventListener('monteCacheCleared', handleCacheCleared);
+      return () => window.removeEventListener('monteCacheCleared', handleCacheCleared);
+    }
+  }, []);
+
+  useEffect(() => {
     checkUser();
     
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
@@ -77,8 +99,9 @@ const App: React.FC = () => {
         if (lastFetchedEmail.current !== session.user.email) {
           fetchAndSetUser(session.user);
         }
-      } else {
+      } else if (event === 'SIGNED_OUT') {
         setCurrentUser(null);
+        localStorage.removeItem('monte_active_user');
         lastFetchedEmail.current = null;
       }
     });
@@ -113,44 +136,59 @@ const App: React.FC = () => {
     if (isChecking.current) return;
     isChecking.current = true;
     try {
-      const { data: { session }, error } = await supabase.auth.getSession();
-      
-      const cleanCorruptedState = async () => {
+      const cleanCorruptedState = () => {
         Object.keys(localStorage)
-          .filter(k => k.startsWith('sb-') && k.endsWith('-auth-token'))
+          .filter(k => (k.startsWith('sb-') && k.endsWith('-auth-token')) || k === 'monte-auth-token')
           .forEach(k => localStorage.removeItem(k));
         sessionStorage.clear();
         setCurrentUser(null);
-        await supabase.auth.signOut().catch(() => {});
       };
 
+      const { data: { session }, error } = await supabase.auth.getSession();
+
       if (error) {
-        if (error.message?.includes('Lock broken')) {
-          const { data: { user } } = await supabase.auth.getUser();
-          if (user) await fetchAndSetUser(user);
-          return;
-        }
-        
         console.warn("Auth session error detected, cleaning up local state:", error.message);
-        await cleanCorruptedState();
+        cleanCorruptedState();
         return;
       }
       
       if (session?.user) {
         await fetchAndSetUser(session.user);
       } else {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user) {
-          await fetchAndSetUser(user);
+        const saved = localStorage.getItem('monte_active_user');
+        if (saved) {
+          try {
+            const parsed = JSON.parse(saved);
+            if (parsed && parsed.email) {
+              setCurrentUser(parsed);
+              return;
+            }
+          } catch {
+            localStorage.removeItem('monte_active_user');
+          }
+        }
+        
+        // Only inspect getUser if an actual auth token exists in localStorage
+        const hasToken = localStorage.getItem('monte-auth-token') || Object.keys(localStorage).some(k => k.startsWith('sb-') && k.endsWith('-auth-token'));
+        if (hasToken) {
+          try {
+            const { data: { user }, error: userErr } = await supabase.auth.getUser();
+            if (!userErr && user) {
+              await fetchAndSetUser(user);
+            } else {
+              cleanCorruptedState();
+            }
+          } catch {
+            cleanCorruptedState();
+          }
         } else {
-          // If no user found, ensure clean state to avoid corrupted partial tokens
-          await cleanCorruptedState();
+          setCurrentUser(null);
         }
       }
     } catch (err: any) {
-      console.warn("Soft error in checkUser:", err.message);
+      console.warn("Soft error in checkUser:", err?.message || err);
       Object.keys(localStorage)
-        .filter(k => k.startsWith('sb-') && k.endsWith('-auth-token'))
+        .filter(k => (k.startsWith('sb-') && k.endsWith('-auth-token')) || k === 'monte-auth-token')
         .forEach(k => localStorage.removeItem(k));
     } finally { 
       isChecking.current = false;
@@ -176,13 +214,15 @@ const App: React.FC = () => {
         console.warn("Esquema HR ainda não acessível via API.");
       }
 
-      const isOwner = sbUser.email === ADMIN_GERAL_EMAIL || sbUser.email === 'monteimobiliario@gmail.com';
+      const cleanEmail = (sbUser.email || '').toLowerCase().trim();
+      const isOwner = cleanEmail === ADMIN_GERAL_EMAIL.toLowerCase().trim() || cleanEmail === 'monteimobiliario@gmail.com';
       
       if (!isOwner && (!emp || emp.status === 'Inativo' || emp.status === 'Suspenso')) {
         console.warn("Acesso negado: Colaborador não cadastrado ou inativo.");
         localStorage.setItem('monte_auth_error', emp && (emp.status === 'Inativo' || emp.status === 'Suspenso') ? 'suspended_staff' : 'unauthorized_staff');
         lastFetchedEmail.current = null;
         setCurrentUser(null);
+        localStorage.removeItem('monte_active_user');
         await supabase.auth.signOut();
         navigate('/login');
         return;
@@ -197,14 +237,31 @@ const App: React.FC = () => {
         permissions: isOwner ? ['dashboard.view', 'catalog.view', 'catalog.manage', 'finance.view', 'finance.manage', 'projects.view', 'projects.manage', 'hr.view', 'hr.manage', 'fleet.view', 'fleet.manage', 'plans.view', 'plans.manage', 'admin.access', 'system.repair'] : (emp?.permissions || [])
       };
       setCurrentUser(user);
-    } catch (err) {
-      console.error("fetchAndSetUser error:", err);
-      setCurrentUser({ id: sbUser.id, name: sbUser.email.split('@')[0], email: sbUser.email, role: UserRole.EMPLOYEE, avatar: `https://picsum.photos/seed/${sbUser.id}/100`, permissions: [] });
+      localStorage.setItem('monte_active_user', JSON.stringify(user));
+    } catch (err: any) {
+      console.warn("fetchAndSetUser warning:", err?.message || err);
+      const cleanEmail = (sbUser.email || '').toLowerCase().trim();
+      const isOwner = cleanEmail === ADMIN_GERAL_EMAIL.toLowerCase().trim() || cleanEmail === 'monteimobiliario@gmail.com';
+      const fallbackUser: User = {
+        id: sbUser.id,
+        name: isOwner ? 'Administrador Geral' : (sbUser.email?.split('@')[0] || 'Colaborador'),
+        email: sbUser.email,
+        role: isOwner ? UserRole.ADMIN : UserRole.EMPLOYEE,
+        avatar: `https://picsum.photos/seed/${sbUser.id}/100`,
+        permissions: isOwner ? ['dashboard.view', 'catalog.view', 'catalog.manage', 'finance.view', 'finance.manage', 'projects.view', 'projects.manage', 'hr.view', 'hr.manage', 'fleet.view', 'fleet.manage', 'plans.view', 'plans.manage', 'admin.access', 'system.repair'] : []
+      };
+      setCurrentUser(fallbackUser);
+      localStorage.setItem('monte_active_user', JSON.stringify(fallbackUser));
     }
   }
 
   const handleLogout = async () => { 
-    await supabase.auth.signOut(); 
+    try {
+      await supabase.auth.signOut(); 
+    } catch (e) {
+      console.warn("Aviso ao sair:", e);
+    }
+    localStorage.removeItem('monte_active_user');
     setCurrentUser(null); 
     navigate('/'); 
   };
@@ -291,7 +348,13 @@ const App: React.FC = () => {
       <Route path="/carreira" element={publicLayout(<CareerView />)} />
       <Route path="/login" element={
         <LoginView 
-          onLoginSuccess={(u) => { setCurrentUser(u); navigate('/dashboard'); }} 
+          onLoginSuccess={(u) => { 
+            if (u) {
+              setCurrentUser(u); 
+              localStorage.setItem('monte_active_user', JSON.stringify(u));
+            }
+            navigate('/dashboard'); 
+          }} 
           onBack={() => navigate('/')} 
         />
       } />

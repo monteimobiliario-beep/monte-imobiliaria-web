@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Property } from '../types';
 import { db } from '../supabaseClient';
+import { DEFAULT_PROPERTIES } from '../constants';
 import { useBranding } from '../BrandingContext';
 import { useTranslation } from '../src/i18nContext';
 
@@ -91,7 +92,9 @@ const PropertyDetailView: React.FC<PropertyDetailViewProps> = ({ propertyId }) =
     setIsLoading(true);
     try {
       const { data, error } = await db.catalog('properties').select('*').eq('id', propertyId).single();
-      if (error) throw error;
+      if (error || !data) {
+        throw error || new Error('Imóvel não encontrado na nuvem');
+      }
       
       const mc = data.map_coords ? (typeof data.map_coords === 'string' ? JSON.parse(data.map_coords) : data.map_coords) : {};
       const p = {
@@ -106,7 +109,8 @@ const PropertyDetailView: React.FC<PropertyDetailViewProps> = ({ propertyId }) =
       
       // Fetch related
       const { data: related } = await db.catalog('properties').select('*').neq('id', propertyId).limit(3);
-      const mappedRelated = (related || []).map((r: any) => {
+      const rawRelated = (related && related.length > 0) ? related : DEFAULT_PROPERTIES.filter(dp => dp.id !== propertyId).slice(0, 3);
+      const mappedRelated = rawRelated.map((r: any) => {
         const rmc = r.map_coords ? (typeof r.map_coords === 'string' ? JSON.parse(r.map_coords) : r.map_coords) : {};
         return {
           ...r,
@@ -117,8 +121,13 @@ const PropertyDetailView: React.FC<PropertyDetailViewProps> = ({ propertyId }) =
       });
       setRelatedProperties(mappedRelated);
       
-    } catch (err) {
-      console.error("Erro ao carregar detalhes:", err);
+    } catch (err: any) {
+      console.warn("Utilizando dados locais para detalhes do imóvel:", err?.message || err);
+      const fallback = DEFAULT_PROPERTIES.find(dp => dp.id === propertyId) || DEFAULT_PROPERTIES[0];
+      if (fallback) {
+        setProperty(fallback);
+        setRelatedProperties(DEFAULT_PROPERTIES.filter(dp => dp.id !== fallback.id).slice(0, 3));
+      }
     } finally {
       setIsLoading(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -179,7 +188,7 @@ const PropertyDetailView: React.FC<PropertyDetailViewProps> = ({ propertyId }) =
       setContactSuccess(true);
       // Optional: alert or scroll to sidebar
     } catch (err) {
-      console.error(err);
+      console.warn("Aviso ao registar interesse:", err);
       alert("Erro ao registar interesse. Tente novamente.");
     } finally {
       setIsSending(false);
@@ -255,7 +264,7 @@ Minha Mensagem: ${contactForm.message || 'Gostaria de agendar uma visita.'}`;
       }, 1500);
 
     } catch (err) {
-      console.error("Chat error:", err);
+      console.warn("Aviso no chat:", err);
     } finally {
       setIsSending(false);
     }

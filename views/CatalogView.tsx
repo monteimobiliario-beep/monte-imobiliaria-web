@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { supabase, db } from '../supabaseClient';
 import { Property } from '../types';
+import { DEFAULT_PROPERTIES } from '../constants';
 import { ImageUploadField } from '../components/ImageUploadField';
 import { formatImageUrl } from '../imageUtils';
 
@@ -49,8 +50,11 @@ const CatalogView: React.FC = () => {
     setLoading(true);
     try {
       const { data, error } = await db.catalog('properties').select('*').order('created_at', { ascending: false });
-      if (error) throw error;
-      setProperties((data || []).map(p => {
+      if (error) {
+        console.warn("Aviso ao carregar catálogo da nuvem:", error?.message || error);
+      }
+      const rawList = (data && data.length > 0) ? data : DEFAULT_PROPERTIES;
+      setProperties(rawList.map(p => {
         let mc: any = {};
         try {
           mc = p.map_coords ? (typeof p.map_coords === 'string' ? JSON.parse(p.map_coords) : p.map_coords) : {};
@@ -64,7 +68,8 @@ const CatalogView: React.FC = () => {
         };
       }));
     } catch (err: any) {
-      console.error("Fetch error:", err);
+      console.warn("Utilizando imóveis locais de contingência no catálogo:", err?.message || err);
+      setProperties(DEFAULT_PROPERTIES);
     } finally {
       setLoading(false);
     }

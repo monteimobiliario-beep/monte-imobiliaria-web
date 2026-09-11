@@ -1,5 +1,6 @@
-import React from 'react';
-import { Database, RefreshCw, RotateCcw, History, Wrench } from 'lucide-react';
+import React, { useState } from 'react';
+import { Database, RefreshCw, RotateCcw, History, Wrench, CheckCircle2 } from 'lucide-react';
+import { clearAllAppCaches } from '../../cacheCleaner';
 
 interface AdminHealthTabProps {
   dbHealth: {table: string, status: 'ok' | 'error', count: number}[];
@@ -8,7 +9,25 @@ interface AdminHealthTabProps {
   meshStyle: React.CSSProperties;
 }
 
-export const AdminHealthTab: React.FC<AdminHealthTabProps> = ({ dbHealth, isCheckingHealth, checkSystemHealth, meshStyle }) => (
+export const AdminHealthTab: React.FC<AdminHealthTabProps> = ({ dbHealth, isCheckingHealth, checkSystemHealth, meshStyle }) => {
+  const [isClearing, setIsClearing] = useState(false);
+  const [clearedNotice, setClearedNotice] = useState<string | null>(null);
+
+  const handleClearCache = async () => {
+    setIsClearing(true);
+    try {
+      const res = await clearAllAppCaches();
+      setClearedNotice(`Cache limpo com sucesso (${res.localStorageCleared} chaves locais + CacheStorage removidos). A reiniciar sessão...`);
+      setTimeout(() => {
+        window.location.reload();
+      }, 1200);
+    } catch (err: any) {
+      alert("Erro ao limpar cache: " + (err?.message || err));
+      setIsClearing(false);
+    }
+  };
+
+  return (
   <div className="max-w-4xl mx-auto space-y-8 animate-in zoom-in-95 duration-500">
     <div className="bg-white rounded-[3rem] border border-slate-100 shadow-2xl p-10 md:p-14" style={meshStyle}>
       <div className="flex items-center justify-between mb-10">
@@ -51,19 +70,36 @@ export const AdminHealthTab: React.FC<AdminHealthTabProps> = ({ dbHealth, isChec
         <div className="flex items-start gap-4 mb-6">
           <Wrench className="text-market-blue" size={24} />
           <div>
-            <h4 className="text-sm font-bold text-white uppercase tracking-widest">Ferramentas de Reparação</h4>
-            <p className="text-white/30 text-[10px] mt-1 italic">Utilize estas opções caso detete inconsistências no sistema.</p>
+            <h4 className="text-sm font-bold text-white uppercase tracking-widest">Ferramentas de Reparação & Cache</h4>
+            <p className="text-white/30 text-[10px] mt-1 italic">Utilize estas opções para limpar sessões residuais e renovar conexões.</p>
           </div>
         </div>
+
+        {clearedNotice && (
+          <div className="mb-4 p-4 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs flex items-center gap-2">
+            <CheckCircle2 size={16} />
+            {clearedNotice}
+          </div>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <button className="bg-white/5 hover:bg-white/10 text-white/60 hover:text-white p-4 rounded-xl text-[10px] font-bold uppercase tracking-widest border border-white/5 transition-all text-left flex items-center justify-between group">
-            Sincronizar Esquema SQL <RotateCcw size={14} className="group-hover:rotate-180 transition-transform" />
+          <button 
+            onClick={checkSystemHealth}
+            disabled={isCheckingHealth}
+            className="bg-white/5 hover:bg-white/10 text-white/60 hover:text-white p-4 rounded-xl text-[10px] font-bold uppercase tracking-widest border border-white/5 transition-all text-left flex items-center justify-between group"
+          >
+            Sincronizar Esquema SQL <RotateCcw size={14} className={isCheckingHealth ? "animate-spin" : "group-hover:rotate-180 transition-transform"} />
           </button>
-          <button className="bg-white/5 hover:bg-white/10 text-white/60 hover:text-white p-4 rounded-xl text-[10px] font-bold uppercase tracking-widest border border-white/5 transition-all text-left flex items-center justify-between group">
-            Limpar Cache de Auditoria <History size={14} className="group-hover:scale-110 transition-transform" />
+          <button 
+            onClick={handleClearCache}
+            disabled={isClearing}
+            className="bg-white/5 hover:bg-white/10 text-white/60 hover:text-white p-4 rounded-xl text-[10px] font-bold uppercase tracking-widest border border-white/5 transition-all text-left flex items-center justify-between group"
+          >
+            {isClearing ? 'A Limpar Caches...' : 'Limpar Caches & Reconectar Supabase'} <History size={14} className={isClearing ? "animate-spin" : "group-hover:scale-110 transition-transform"} />
           </button>
         </div>
       </div>
     </div>
   </div>
-);
+  );
+};

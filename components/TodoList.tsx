@@ -73,7 +73,7 @@ const TodoList: React.FC = () => {
         setTasks(data);
       }
     } catch (e) {
-      console.error(e);
+      console.warn("Aviso ao carregar tarefas:", e);
     } finally {
       setLoading(false);
     }
@@ -113,7 +113,7 @@ const TodoList: React.FC = () => {
         setExpandedId(data[0].id);
       }
     } catch (err) {
-      console.error("AI Error:", err);
+      console.warn("Aviso na IA de tarefas:", err);
     } finally {
       setIsAiLoading(false);
     }
@@ -149,7 +149,7 @@ const TodoList: React.FC = () => {
         setNewTaskDueDate('');
         setExpandedId(data[0].id);
       }
-    } catch (e) { console.error(e); }
+    } catch (e) { console.warn("Aviso ao adicionar tarefa:", e); }
   };
 
   const toggleComplete = async (task: Task) => {
@@ -157,7 +157,7 @@ const TodoList: React.FC = () => {
       const newStatus = !task.completed;
       await supabase.from('tasks').update({ completed: newStatus }).eq('id', task.id);
       setTasks(tasks.map(t => t.id === task.id ? { ...t, completed: newStatus } : t));
-    } catch (e) { console.error(e); }
+    } catch (e) { console.warn("Aviso ao atualizar status da tarefa:", e); }
   };
 
   const toggleSelectTask = (id: string) => {

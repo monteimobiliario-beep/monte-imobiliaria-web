@@ -100,7 +100,7 @@ const ReportsView: React.FC = () => {
 
       exportToCSV(data, type, filename);
     } catch (error) {
-      console.error("Export error:", error);
+      console.warn("Aviso na exportação:", error);
     } finally {
       setIsExporting(null);
     }

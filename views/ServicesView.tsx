@@ -84,8 +84,8 @@ const ServicesView: React.FC = () => {
           }
         ]);
       }
-    } catch (err) {
-      console.error("Erro ao carregar serviços:", err);
+    } catch (err: any) {
+      console.warn("Utilizando serviços locais de contingência:", err?.message || err);
     } finally {
       setLoading(false);
     }

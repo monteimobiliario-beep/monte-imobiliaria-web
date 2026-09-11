@@ -19,7 +19,59 @@ export function formatImageUrl(url: string): string {
 }
 
 /**
- * Faz upload de uma imagem para o Supabase Storage
+ * Redimensiona e comprime uma imagem em Base64 para fallback seguro
+ */
+export function compressImageToBase64(file: File, maxWidth: number = 1200, maxHeight: number = 1200, quality: number = 0.8): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height) {
+          if (width > maxWidth) {
+            height = Math.round((height * maxWidth) / width);
+            width = maxWidth;
+          }
+        } else {
+          if (height > maxHeight) {
+            width = Math.round((width * maxHeight) / height);
+            height = maxHeight;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(event.target?.result as string);
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, width, height);
+        try {
+          const dataUrl = canvas.toDataURL('image/webp', quality);
+          resolve(dataUrl);
+        } catch {
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          resolve(dataUrl);
+        }
+      };
+      img.onerror = () => {
+        resolve(event.target?.result as string);
+      };
+      img.src = event.target?.result as string;
+    };
+    reader.onerror = (e) => reject(e);
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Faz upload de uma imagem para o Supabase Storage com fallback automático para Base64 otimizado
  */
 export async function uploadImage(file: File, bucket: string = 'monte-assets'): Promise<string> {
   const fileExt = file.name.split('.').pop()?.toLowerCase();
@@ -29,13 +81,12 @@ export async function uploadImage(file: File, bucket: string = 'monte-assets'): 
     throw new Error('Formato de arquivo não suportado. Use JPG, PNG, WEBP, GIF, ICO ou SVG.');
   }
 
-  const fileName = `${Math.random().toString(36).substring(2)}-${Date.now()}.${fileExt}`;
+  const fileName = `${Math.random().toString(36).substring(2)}-${Date.now()}.${fileExt || 'png'}`;
   const filePath = `uploads/${fileName}`;
 
   try {
-    let uploadResult: any = null;
     let retries = 0;
-    const maxRetries = 2;
+    const maxRetries = 1;
 
     while (retries <= maxRetries) {
       try {
@@ -47,45 +98,43 @@ export async function uploadImage(file: File, bucket: string = 'monte-assets'): 
           });
 
         if (error) {
-          if (error.message?.includes('Lock broken')) {
-            console.warn(`Auth lock conflict during upload. Retry ${retries + 1}/${maxRetries}`);
-            retries++;
-            await new Promise(r => setTimeout(r, 500));
-            continue;
-          }
-          
-          // Fallback simple: se o bucket específico falhar e for o padrão, tenta 'public'
-          if ((error.message.toLowerCase().includes('not found')) && bucket === 'monte-assets') {
-             console.warn("Bucket 'monte-assets' not found. Trying fallback 'public' bucket...");
-             const { data: fallbackData, error: fallbackError } = await supabase.storage
-               .from('public')
-               .upload(filePath, file, { cacheControl: '3600', upsert: false });
-             
-             if (!fallbackError) {
-                const { data: { publicUrl } } = supabase.storage.from('public').getPublicUrl(filePath);
-                return publicUrl;
-             }
-             throw new Error(`O bucket de armazenamento não foi encontrado. Por favor, crie um bucket chamado "monte-assets" ou "public" no dashboard do Supabase (Storage) e marque-o como "Public".`);
+          if (bucket === 'monte-assets') {
+            console.warn("Tentando fallback para bucket 'public'...");
+            const { data: fallbackData, error: fallbackError } = await supabase.storage
+              .from('public')
+              .upload(filePath, file, { cacheControl: '3600', upsert: false });
+            
+            if (!fallbackError && fallbackData) {
+              const { data: { publicUrl } } = supabase.storage.from('public').getPublicUrl(filePath);
+              return publicUrl;
+            }
           }
           throw error;
         }
-        
-        uploadResult = data;
+
+        if (data) {
+          const { data: { publicUrl } } = supabase.storage
+            .from(bucket)
+            .getPublicUrl(filePath);
+          return publicUrl;
+        }
         break;
       } catch (e: any) {
-        if (retries === maxRetries) throw e;
+        if (retries >= maxRetries) throw e;
         retries++;
-        await new Promise(r => setTimeout(r, 500));
+        await new Promise(r => setTimeout(r, 400));
       }
     }
-
-    const { data: { publicUrl } } = supabase.storage
-      .from(bucket)
-      .getPublicUrl(filePath);
-
-    return publicUrl;
   } catch (err: any) {
-    console.error("Critical Upload Error:", err);
-    throw err;
+    console.warn("Storage na nuvem indisponível no momento. Aplicando compressão otimizada local:", err?.message || err);
+    try {
+      const base64Url = await compressImageToBase64(file);
+      return base64Url;
+    } catch (fallbackErr: any) {
+      console.warn("Falha no fallback de imagem:", fallbackErr?.message || fallbackErr);
+      throw new Error('Não foi possível processar a imagem selecionada.');
+    }
   }
+
+  return await compressImageToBase64(file);
 }
