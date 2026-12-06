@@ -277,7 +277,7 @@ const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, onBack }) => {
                     <Loader2 className="animate-spin" size={18} />
                   ) : (
                     <>
-                      {t('login.title')} <Zap size={16} className="fill-white" />
+                      {t('login.title')} <Zap size={16} className="fill-current" />
                     </>
                   )}
                 </button>
@@ -286,9 +286,9 @@ const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, onBack }) => {
                 <button 
                   type="button"
                   onClick={handleQuickAdminAccess}
-                  className="w-full py-3.5 px-4 rounded-2xl border border-blue-200 bg-blue-50/70 hover:bg-blue-100/70 transition-all flex items-center justify-center gap-2 text-xs font-bold text-market-blue"
+                  className="w-full py-3.5 px-4 rounded-2xl border border-market-blue/25 bg-market-blue/10 hover:bg-market-blue/15 transition-all flex items-center justify-center gap-2 text-xs font-bold text-market-navy"
                 >
-                  <ShieldCheck size={16} />
+                  <ShieldCheck size={16} className="text-market-blue" />
                   <span>Acesso Rápido Admin (monteimobiliario@gmail.com)</span>
                 </button>
               </div>
@@ -361,7 +361,7 @@ const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, onBack }) => {
                     <Loader2 className="animate-spin" size={18} />
                   ) : (
                     <>
-                      Criar Conta no Supabase <Zap size={16} className="fill-white" />
+                      Criar Conta no Supabase <Zap size={16} className="fill-current" />
                     </>
                   )}
                 </button>

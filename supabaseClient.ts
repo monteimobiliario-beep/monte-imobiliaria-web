@@ -1,15 +1,11 @@
-
 import { createClient } from '@supabase/supabase-js';
 
 // Configurações de acesso à Cloud Monte Imobiliária
-// Estas chaves permitem que a aplicação execute operações de leitura e escrita
 // Sanitize and validate URL
 const getSanitizedUrl = (url: string) => {
   if (!url) return '';
   let sanitized = url.trim();
-  // Remove any internal spaces (typo common in copy-pasting)
   sanitized = sanitized.replace(/\s+/g, '');
-  // Handle common typo cases from user input
   if (sanitized.includes('https::')) sanitized = sanitized.replace('https::', 'https://');
   if (sanitized.includes('http://:')) sanitized = sanitized.replace('http://:', 'http://');
   if (sanitized.includes('https://:')) sanitized = sanitized.replace('https://:', 'https://');
@@ -24,19 +20,48 @@ const getSanitizedUrl = (url: string) => {
      sanitized = sanitized.endsWith('/') ? sanitized.slice(0, -1) : sanitized;
      sanitized = `${sanitized}.supabase.co`;
   }
-  // Remove trailing slashes
   sanitized = sanitized.replace(/\/+$/, '');
   return sanitized;
 };
 
-const rawUrl = import.meta.env.VITE_SUPABASE_URL || 'https://vazhjvigorytfuebfdca.supabase.co';
+const DEFAULT_SUPABASE_URL = 'https://juqmiupwjdlkgysjhqhh.supabase.co';
+const DEFAULT_SUPABASE_KEY = 'sb_publishable_XECAz8Qqp6NFFHBWnRChgg_2vY-QAsD';
+
+const envUrl = import.meta.env.VITE_SUPABASE_URL || '';
+const isLegacyEnvUrl = envUrl.includes('vazhjvigorytfuebfdca') || envUrl.includes('yoktcnhhwdoffwjpcrqp');
+
+const rawUrl = (!envUrl || isLegacyEnvUrl) ? DEFAULT_SUPABASE_URL : envUrl;
 const supabaseUrl = getSanitizedUrl(rawUrl);
-const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_cAdT9JABZhCUoBAL50KJkQ_7F6b-qo9').trim();
+const supabaseAnonKey = (
+  (!import.meta.env.VITE_SUPABASE_ANON_KEY || isLegacyEnvUrl)
+    ? DEFAULT_SUPABASE_KEY
+    : import.meta.env.VITE_SUPABASE_ANON_KEY
+).trim();
 
-console.log('Initializing Supabase with URL:', supabaseUrl);
-
-// Suppress benign browser Web Locks 'steal' rejection and transient fetch rejections
+// Auto-clear stale auth tokens when switching Supabase projects
 if (typeof window !== 'undefined') {
+  try {
+    const projectRef = supabaseUrl.split('://')[1]?.split('.')[0] || 'juqmiupwjdlkgysjhqhh';
+    const storedRef = localStorage.getItem('monte_supabase_ref');
+    if (storedRef !== projectRef) {
+      Object.keys(localStorage).forEach((key) => {
+        if (
+          key.startsWith('sb-') ||
+          key.startsWith('supabase.') ||
+          key === 'monte-auth-token' ||
+          key === 'monte_active_user' ||
+          key === 'monte_auth_error'
+        ) {
+          localStorage.removeItem(key);
+        }
+      });
+      sessionStorage.clear();
+      localStorage.setItem('monte_supabase_ref', projectRef);
+    }
+  } catch (e) {
+    // Ignore storage access errors
+  }
+
   window.addEventListener('unhandledrejection', (event) => {
     const msg = event?.reason?.message || String(event?.reason || '');
     if (
@@ -44,7 +69,6 @@ if (typeof window !== 'undefined') {
       (event?.reason?.name === 'AbortError' && msg.includes('steal'))
     ) {
       event.preventDefault();
-      console.warn("Handled browser Web Locks lock collision gracefully:", msg);
       return;
     }
 
@@ -52,10 +76,9 @@ if (typeof window !== 'undefined') {
       msg.includes('Failed to fetch') ||
       msg.includes('Load failed') ||
       msg.includes('NetworkError') ||
-      event?.reason?.name === 'TypeError' && msg.includes('fetch')
+      (event?.reason?.name === 'TypeError' && msg.includes('fetch'))
     ) {
       event.preventDefault();
-      console.warn("Handled transient network/fetch rejection gracefully:", msg);
       return;
     }
   });
@@ -80,12 +103,47 @@ const safeLock = async <R>(name: string, _acquireTimeout: number, fn: () => Prom
   }
 };
 
-// Resilient fetch wrapper to retry on transient network or aborted fetch errors with progressive backoff
+// Helper to clone headers and switch profile to 'public' when custom schema is not exposed
+const withPublicProfileInit = (init?: RequestInit): RequestInit | undefined => {
+  if (!init) return init;
+  const headers = new Headers(init.headers || {});
+  let changed = false;
+  const acceptProfile = headers.get('Accept-Profile');
+  if (acceptProfile && acceptProfile !== 'public') {
+    headers.set('Accept-Profile', 'public');
+    changed = true;
+  }
+  const contentProfile = headers.get('Content-Profile');
+  if (contentProfile && contentProfile !== 'public') {
+    headers.set('Content-Profile', 'public');
+    changed = true;
+  }
+  if (!changed) return undefined;
+  return { ...init, headers };
+};
+
+// Resilient fetch wrapper with automatic schema fallback (custom schema -> public) and retry on transient network errors
 const resilientFetch: typeof fetch = async (input, init) => {
   const maxRetries = 2;
+  const url = typeof input === 'string' ? input : ((input as any)?.url || '');
+
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      return await fetch(input, init);
+      const response = await fetch(input, init);
+
+      // If custom schema is not exposed in PostgREST (406 PGRST106) or table is in public schema (404 PGRST205),
+      // automatically retry with 'public' profile header
+      if ((response.status === 406 || response.status === 404) && url.includes('/rest/v1/')) {
+        const fallbackInit = withPublicProfileInit(init);
+        if (fallbackInit) {
+          const fallbackResponse = await fetch(input, fallbackInit);
+          if (fallbackResponse.ok || fallbackResponse.status !== 406) {
+            return fallbackResponse;
+          }
+        }
+      }
+
+      return response;
     } catch (err: any) {
       const isTransient = 
         err?.name === 'AbortError' || 
@@ -99,12 +157,9 @@ const resilientFetch: typeof fetch = async (input, init) => {
         continue;
       }
 
-      // If the browser is completely offline or the request was blocked by an adblocker/cross-origin policy
-      const url = typeof input === 'string' ? input : ((input as any)?.url || '');
       const method = (init?.method || (input as any)?.method || 'GET').toUpperCase();
 
       if (url.includes('/rest/v1/')) {
-        console.warn(`[Supabase Network Notice] Sem conexão ou requisição restrita para ${url}. Ativando modo local.`);
         if (method === 'GET' || method === 'HEAD') {
           return new Response('[]', {
             status: 200,
@@ -133,7 +188,6 @@ const resilientFetch: typeof fetch = async (input, init) => {
   return await fetch(input, init);
 };
 
-// Inicialização do cliente Supabase com tratamento de erro
 let supabaseInstance: any;
 try {
   supabaseInstance = createClient(supabaseUrl, supabaseAnonKey, {
@@ -156,7 +210,7 @@ try {
   } as any;
 }
 
-// Helpers para acessar os esquemas corporativos (hr, fleet, finance, catalog, core)
+// Helpers para acessar os esquemas corporativos (hr, fleet, finance, catalog, core, public)
 export const db = {
   hr: (table: string) => supabaseInstance.schema('hr').from(table),
   fleet: (table: string) => supabaseInstance.schema('fleet').from(table),
@@ -167,4 +221,7 @@ export const db = {
 };
 
 export const supabase = supabaseInstance;
-
+export const SUPABASE_CONFIG_INFO = {
+  url: supabaseUrl,
+  projectRef: supabaseUrl.split('://')[1]?.split('.')[0] || 'juqmiupwjdlkgysjhqhh'
+};

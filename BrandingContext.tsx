@@ -1,5 +1,10 @@
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useLayoutEffect } from 'react';
+import {
+  MonthlyCampaignTheme,
+  getMonthlyCampaignTheme,
+  applyMonthlyThemeToRoot,
+} from './monthlyTheme';
 
 interface BrandingSettings {
   companyName: string;
@@ -26,12 +31,13 @@ const DEFAULT_SETTINGS: BrandingSettings = {
   heroBgUrl: 'https://images.unsplash.com/photo-1613490493576-7fde63acd811?auto=format&fit=crop&q=80&w=1600',
   legacyTitle: 'Curadoria de Ativos Premium',
   primaryColor: '#0052FF', // market-blue
-  accentColor: '#FF3B30',  // market-accent
+  accentColor: '#10B981',  // market-accent
 };
 
 interface BrandingContextType {
   settings: BrandingSettings;
   updateSettings: (newSettings: Partial<BrandingSettings>) => void;
+  activeCampaign: MonthlyCampaignTheme | null;
 }
 
 const BrandingContext = createContext<BrandingContextType | undefined>(undefined);
@@ -68,6 +74,25 @@ export const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   });
 
+  const [activeCampaign, setActiveCampaign] = useState<MonthlyCampaignTheme | null>(() =>
+    getMonthlyCampaignTheme()
+  );
+
+  // Sync automatically if the system month changes while the app is open
+  useEffect(() => {
+    const syncMonth = () => {
+      const next = getMonthlyCampaignTheme();
+      setActiveCampaign((prev) => (prev?.id === next?.id ? prev : next));
+    };
+
+    const interval = setInterval(syncMonth, 60 * 60 * 1000);
+    window.addEventListener('focus', syncMonth);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', syncMonth);
+    };
+  }, []);
+
   const updateSettings = (newSettings: Partial<BrandingSettings>) => {
     setSettings(prev => {
       const updated = { ...prev, ...newSettings };
@@ -81,10 +106,9 @@ export const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  // Sync colors and favicon with system
-  useEffect(() => {
-    document.documentElement.style.setProperty('--market-blue', settings.primaryColor);
-    document.documentElement.style.setProperty('--market-accent', settings.accentColor);
+  // Sync monthly campaign theme variables and favicon with :root
+  useLayoutEffect(() => {
+    applyMonthlyThemeToRoot(activeCampaign, settings.primaryColor, settings.accentColor);
     
     // Update Favicon
     if (settings.faviconUrl) {
@@ -96,10 +120,10 @@ export const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       link.href = settings.faviconUrl;
     }
-  }, [settings.primaryColor, settings.accentColor, settings.faviconUrl]);
+  }, [activeCampaign, settings.primaryColor, settings.accentColor, settings.faviconUrl]);
 
   return (
-    <BrandingContext.Provider value={{ settings, updateSettings }}>
+    <BrandingContext.Provider value={{ settings, updateSettings, activeCampaign }}>
       {children}
     </BrandingContext.Provider>
   );

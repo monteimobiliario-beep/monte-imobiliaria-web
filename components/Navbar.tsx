@@ -4,6 +4,7 @@ import { Menu, X, Phone, Mail, MapPin, User as UserIcon, Globe } from 'lucide-re
 import { useBranding } from '../BrandingContext';
 import { useTranslation, Language } from '../src/i18nContext';
 import { NavLink, useNavigate } from 'react-router-dom';
+import CampaignBadge from './CampaignBadge';
 
 interface NavbarProps {
   isLoggedIn: boolean;
@@ -53,6 +54,7 @@ const Navbar: React.FC<NavbarProps> = ({ isLoggedIn }) => {
             </a>
           </div>
           <div className="flex items-center gap-4">
+            <CampaignBadge variant="topbar" />
             <div className="flex items-center gap-2">
               <MapPin size={12} className="text-market-blue" /> Alto da Manga, Beira, Moçambique
             </div>
@@ -119,7 +121,7 @@ const Navbar: React.FC<NavbarProps> = ({ isLoggedIn }) => {
 
             <NavLink
               to={isLoggedIn ? '/dashboard' : '/login'}
-              className="flex items-center gap-2 bg-market-blue text-white px-6 py-2.5 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-blue-700 transition-all shadow-lg shadow-blue-500/20 active:scale-95"
+              className="flex items-center gap-2 bg-market-blue text-market-on-primary px-6 py-2.5 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-market-blue-hover transition-all shadow-lg shadow-market-blue/20 active:scale-95"
             >
               <UserIcon size={14} />
               {isLoggedIn ? t('nav.dashboard') : t('nav.login')}
@@ -159,7 +161,7 @@ const Navbar: React.FC<NavbarProps> = ({ isLoggedIn }) => {
                <NavLink
                  to={isLoggedIn ? '/dashboard' : '/login'}
                  onClick={() => setIsMenuOpen(false)}
-                 className="w-full flex items-center justify-center gap-2 bg-market-blue text-white py-4 rounded-xl text-xs font-bold uppercase tracking-widest"
+                 className="w-full flex items-center justify-center gap-2 bg-market-blue hover:bg-market-blue-hover text-market-on-primary py-4 rounded-xl text-xs font-bold uppercase tracking-widest transition-colors"
                >
                  <UserIcon size={16} />
                  {isLoggedIn ? t('nav.dashboard') : t('nav.login')}

@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { Mail, Phone, MapPin, Send, MessageSquare, Loader2, CheckCircle2, AlertCircle, Clock, Globe, Sparkles, ShieldCheck, Headphones } from 'lucide-react';
-import { supabase } from '../supabaseClient';
+import { supabase, db } from '../supabaseClient';
 import { useTranslation } from '../src/i18nContext';
 
 const ContactView: React.FC = () => {
@@ -27,20 +27,20 @@ const ContactView: React.FC = () => {
     setErrorMessage('');
 
     try {
-      const { error } = await supabase
-        .from('contact_requests')
-        .insert([
-          { 
-            name: formData.name.trim(), 
-            email: formData.email, 
-            subject: formData.subject, 
-            message: formData.message,
-            destination_email: 'info@monteimobiliaria.com',
-            created_at: new Date().toISOString()
-          }
-        ]);
+      const basePayload = {
+        name: formData.name.trim(),
+        email: formData.email.trim(),
+        message: `[${formData.subject}] ${formData.message.trim()}`,
+        status: 'Novo',
+        created_at: new Date().toISOString()
+      };
 
-      if (error) throw error;
+      let { error } = await db.catalog('contact_requests').insert([basePayload]);
+      if (error) {
+        const retry = await supabase.from('contact_requests').insert([basePayload]);
+        if (retry.error) throw retry.error;
+      }
+
       setStatus('success');
       setFormData({ name: '', email: '', subject: 'Interesse em Imóvel', message: '' });
       setTimeout(() => setStatus('idle'), 6000);

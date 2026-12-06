@@ -93,7 +93,7 @@ const HomeView: React.FC = () => {
           {/* Text Content */}
           <div className="flex-1 space-y-8">
             <div className="space-y-4">
-              <span className="inline-block bg-market-blue text-white px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-[0.2em] shadow-lg">
+              <span className="inline-block bg-market-blue text-market-on-primary px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-[0.2em] shadow-lg">
                 Monte Imobiliária
               </span>
               <h1 className="text-4xl md:text-6xl font-display font-black text-white leading-[1.1] tracking-tight max-w-xl">
@@ -174,7 +174,7 @@ const HomeView: React.FC = () => {
 
                 <button 
                   onClick={handleSearchSubmit}
-                  className="w-full bg-market-blue hover:bg-blue-700 text-white py-4 rounded-xl font-bold transition-all shadow-lg shadow-market-blue/20"
+                  className="w-full bg-market-blue hover:bg-market-blue-hover text-market-on-primary py-4 rounded-xl font-bold transition-all shadow-lg shadow-market-blue/20"
                 >
                   Pesquisar
                 </button>

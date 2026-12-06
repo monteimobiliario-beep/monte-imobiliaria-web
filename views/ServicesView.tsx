@@ -134,7 +134,7 @@ const ServicesView: React.FC = () => {
                   key={service.id} 
                   className="market-card group p-10 flex flex-col items-center text-center"
                 >
-                  <div className="w-20 h-20 bg-slate-50 text-market-blue rounded-2xl flex items-center justify-center mb-8 group-hover:bg-market-blue group-hover:text-white transition-all duration-300 shadow-inner">
+                  <div className="w-20 h-20 bg-slate-50 text-market-blue rounded-2xl flex items-center justify-center mb-8 group-hover:bg-market-blue group-hover:text-market-on-primary transition-all duration-300 shadow-inner">
                     <IconComponent size={36} />
                   </div>
                   <h3 className="text-xl font-bold text-market-navy mb-4 group-hover:text-market-blue transition-colors">{service.title}</h3>
@@ -174,7 +174,7 @@ const ServicesView: React.FC = () => {
                   <div className="absolute inset-0 bg-gradient-to-t from-market-navy via-transparent to-transparent"></div>
                   <div className="absolute bottom-10 left-10 right-10">
                     <div className="flex items-center gap-3 mb-4">
-                       <span className="px-4 py-1.5 bg-market-blue text-white text-[10px] font-bold uppercase tracking-widest rounded-lg shadow-lg">{proj.status}</span>
+                       <span className="px-4 py-1.5 bg-market-blue text-market-on-primary text-[10px] font-bold uppercase tracking-widest rounded-lg shadow-lg">{proj.status}</span>
                        <span className="text-[11px] font-bold text-white/40 uppercase tracking-widest">Beira, MZ</span>
                     </div>
                     <h3 className="text-2xl font-bold mb-6 tracking-tight">{proj.name}</h3>
@@ -213,17 +213,17 @@ const ServicesView: React.FC = () => {
         </div>
       </section>
 
-      {/* CTA Section - Professional Blue */}
-      <section className="py-24 px-6 bg-market-blue text-white relative overflow-hidden">
+      {/* CTA Section - Dynamic Theme */}
+      <section className="py-24 px-6 bg-market-blue text-market-on-primary relative overflow-hidden">
         <div className="max-w-4xl mx-auto text-center relative z-10">
           <h2 className="text-4xl md:text-6xl font-bold mb-8 tracking-tight">{t('services.cta.title')}</h2>
-          <p className="text-white/80 text-lg md:text-xl mb-12 max-w-2xl mx-auto leading-relaxed">{t('services.cta.desc')}</p>
+          <p className="opacity-85 text-lg md:text-xl mb-12 max-w-2xl mx-auto leading-relaxed">{t('services.cta.desc')}</p>
           <div className="flex flex-col sm:flex-row justify-center gap-6">
             <a href="tel:+258875018283" className="bg-market-navy text-white px-10 py-4 rounded-xl font-bold text-sm uppercase tracking-widest shadow-xl hover:bg-white hover:text-market-navy transition-all flex items-center justify-center gap-3 active:scale-95">
               <LucideIcons.Phone size={20} /> {t('services.cta.call')}
             </a>
-            <a href="https://wa.me/258875018283" target="_blank" rel="noopener noreferrer" className="bg-white text-market-blue px-10 py-4 rounded-xl font-bold text-sm uppercase tracking-widest shadow-xl hover:bg-market-navy hover:text-white transition-all flex items-center justify-center gap-3 active:scale-95">
-              <LucideIcons.MessageCircle size={20} /> {t('services.cta.whatsapp')}
+            <a href="https://wa.me/258875018283" target="_blank" rel="noopener noreferrer" className="bg-white text-market-navy px-10 py-4 rounded-xl font-bold text-sm uppercase tracking-widest shadow-xl hover:bg-market-navy hover:text-white transition-all flex items-center justify-center gap-3 active:scale-95">
+              <LucideIcons.MessageCircle size={20} className="text-market-blue" /> {t('services.cta.whatsapp')}
             </a>
           </div>
         </div>
@@ -280,7 +280,7 @@ const ServicesView: React.FC = () => {
                            href={`https://wa.me/258875018283?text=Olá! Gostaria de saber mais informações sobre o serviço de ${selectedService.title}.`}
                            target="_blank"
                            rel="noopener noreferrer"
-                           className="flex-1 py-4 bg-market-blue text-white rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg hover:bg-blue-700 transition-all flex items-center justify-center gap-3 active:scale-95"
+                           className="flex-1 py-4 bg-market-blue text-market-on-primary rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg hover:bg-market-blue-hover transition-all flex items-center justify-center gap-3 active:scale-95"
                          >
                            <LucideIcons.MessageCircle size={18} /> {t('services.modal.quote')}
                          </a>

@@ -114,7 +114,7 @@ const Sidebar: React.FC<SidebarProps> = ({ user, isOpen, toggleSidebar }) => {
                     <>
                       <div className="flex items-center gap-1.5">
                         <div className={`w-6 h-6 rounded-lg flex items-center justify-center transition-all duration-700 ${
-                          isActive ? `${item.activeColor} text-white shadow-lg` : 'bg-white/5 text-slate-500 group-hover:text-white group-hover:bg-white/10'
+                          isActive ? `${item.activeColor} text-market-on-primary shadow-lg` : 'bg-white/5 text-slate-500 group-hover:text-white group-hover:bg-white/10'
                         }`}>
                           {React.cloneElement(item.icon as React.ReactElement, { size: 10 })}
                         </div>

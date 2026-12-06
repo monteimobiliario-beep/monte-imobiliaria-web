@@ -40,7 +40,15 @@ const ProjectsView: React.FC = () => {
         .select('*')
         .order('created_at', { ascending: false });
       
-      if (!error) setProjects(data || []);
+      if (!error && data) {
+        setProjects(data.map((p: any) => ({
+          ...p,
+          name: p.name || p.title || 'Projeto Sem Nome',
+          budget: Number(p.budget || 0),
+          spent: Number(p.spent || 0),
+          team: Array.isArray(p.team) ? p.team : []
+        })));
+      }
     } catch (e) {
       console.warn("Aviso ao carregar projetos:", e);
     } finally {
@@ -77,16 +85,32 @@ const ProjectsView: React.FC = () => {
 
     const teamArray = teamInput.split(',').map(name => name.trim()).filter(name => name !== '');
 
-    const payload = {
+    const payload: Record<string, any> = {
       ...formData,
+      name: formData.name,
+      title: formData.name,
       team: teamArray,
       image: formData.image || 'https://images.unsplash.com/photo-1503387762-592dea58ef23?auto=format&fit=crop&q=80&w=800'
     };
 
     try {
-      const { error } = editingProject 
+      let { error } = editingProject 
         ? await db.finance('projects').update(payload).eq('id', editingProject.id)
         : await db.finance('projects').insert([payload]);
+
+      if (error) {
+        const legacyPayload = {
+          title: formData.name,
+          status: formData.status,
+          budget: formData.budget,
+          spent: formData.spent,
+          deadline: formData.deadline
+        };
+        const retry = editingProject
+          ? await db.finance('projects').update(legacyPayload).eq('id', editingProject.id)
+          : await db.finance('projects').insert([legacyPayload]);
+        error = retry.error;
+      }
 
       if (error) throw error;
 
@@ -106,13 +130,11 @@ const ProjectsView: React.FC = () => {
   };
 
   const handleDeleteProject = async (id: string) => {
-    if (confirm('Tem certeza que deseja excluir este projeto?')) {
-      const { error } = await db.finance('projects').delete().eq('id', id);
-      if (!error) {
-        setMessage({ type: 'success', text: 'Projeto removido com sucesso.' });
-        setTimeout(() => setMessage(null), 3000);
-        fetchProjects();
-      }
+    const { error } = await db.finance('projects').delete().eq('id', id);
+    if (!error) {
+      setMessage({ type: 'success', text: 'Projeto removido com sucesso.' });
+      setTimeout(() => setMessage(null), 3000);
+      fetchProjects();
     }
   };
 

@@ -26,6 +26,7 @@ const FleetView: React.FC = () => {
   const [viewingVehicle, setViewingVehicle] = useState<Vehicle | null>(null);
   const [editingVehicleId, setEditingVehicleId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const initialFormState: Partial<Vehicle> = {
     plate: '',
@@ -49,7 +50,14 @@ const FleetView: React.FC = () => {
     try {
       const { data, error } = await db.fleet('vehicles').select('*').order('model');
       if (error) throw error;
-      setVehicles(data || []);
+      setVehicles((data || []).map((v: any) => ({
+        ...v,
+        model: v.model || v.make || 'Veículo',
+        current_driver: v.current_driver || '',
+        fuel_level: v.fuel_level ?? 100,
+        last_maintenance: v.last_maintenance || new Date().toISOString().split('T')[0],
+        odometer: v.odometer ?? 0
+      })));
     } catch (err) {
       console.warn("Aviso ao carregar veículos:", err);
     } finally {
@@ -60,51 +68,58 @@ const FleetView: React.FC = () => {
   const handleSaveVehicle = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    let attempts = 0;
-    const maxAttempts = 2;
+    setFeedback(null);
 
-    const executeSave = async (): Promise<void> => {
-      try {
-        const payload = { ...formState };
-        if (editingVehicleId) {
-          const { error } = await db.fleet('vehicles').update(payload).eq('id', editingVehicleId);
-          if (error) throw error;
-        } else {
-          const { error } = await db.fleet('vehicles').insert([payload]);
-          if (error) throw error;
-        }
-        setShowModal(false);
-        fetchVehicles();
-      } catch (err: any) {
-        if (err.message?.includes('Lock broken') && attempts < maxAttempts) {
-          attempts++;
-          await new Promise(r => setTimeout(r, 800));
-          return executeSave();
-        }
-        throw err;
-      }
+    const inferredMake = (formState.model || '').trim().split(' ')[0] || 'Geral';
+    const fullPayload: Record<string, any> = {
+      ...formState,
+      make: inferredMake
     };
 
     try {
-      await executeSave();
+      let error: any = null;
+      if (editingVehicleId) {
+        const res = await db.fleet('vehicles').update(fullPayload).eq('id', editingVehicleId);
+        error = res.error;
+        if (error) {
+          const { make, ...fallbackPayload } = fullPayload;
+          const retry = await db.fleet('vehicles').update(fallbackPayload).eq('id', editingVehicleId);
+          error = retry.error;
+        }
+      } else {
+        const res = await db.fleet('vehicles').insert([fullPayload]);
+        error = res.error;
+        if (error) {
+          const { make, ...fallbackPayload } = fullPayload;
+          const retry = await db.fleet('vehicles').insert([fallbackPayload]);
+          error = retry.error;
+        }
+      }
+
+      if (error) throw error;
+
+      setShowModal(false);
+      setFeedback({ type: 'success', text: editingVehicleId ? 'Veículo atualizado com sucesso!' : 'Veículo integrado à frota!' });
+      setTimeout(() => setFeedback(null), 4000);
+      fetchVehicles();
     } catch (err: any) {
       console.warn("Aviso ao salvar veículo:", err);
-      alert("Erro ao salvar: " + err.message);
+      setFeedback({ type: 'error', text: "Erro ao salvar: " + (err.message || 'Falha na comunicação com a base de dados.') });
     } finally {
       setSaving(false);
     }
   };
 
   const handleDeleteVehicle = async (id: string) => {
-    if (confirm('Deseja realmente remover este veículo da frota?')) {
-      try {
-        const { error } = await db.fleet('vehicles').delete().eq('id', id);
-        if (error) throw error;
-        fetchVehicles();
-      } catch (err) {
-        console.warn("Aviso ao eliminar veículo:", err);
-        alert("Erro ao eliminar: " + (err as any).message);
-      }
+    try {
+      const { error } = await db.fleet('vehicles').delete().eq('id', id);
+      if (error) throw error;
+      setFeedback({ type: 'success', text: 'Veículo removido da frota.' });
+      setTimeout(() => setFeedback(null), 4000);
+      fetchVehicles();
+    } catch (err: any) {
+      console.warn("Aviso ao eliminar veículo:", err);
+      setFeedback({ type: 'error', text: "Erro ao eliminar: " + (err.message || 'Tente novamente.') });
     }
   };
 
@@ -178,6 +193,20 @@ const FleetView: React.FC = () => {
            </button>
         </div>
       </div>
+
+      {feedback && (
+        <div className={`p-4 rounded-2xl border flex items-center justify-between gap-4 ${
+          feedback.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-rose-50 border-rose-200 text-rose-700'
+        }`}>
+          <div className="flex items-center gap-3 text-xs font-bold uppercase tracking-wider">
+            {feedback.type === 'success' ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}
+            <span>{feedback.text}</span>
+          </div>
+          <button onClick={() => setFeedback(null)} className="p-1 hover:bg-black/5 rounded-lg">
+            <X size={16} />
+          </button>
+        </div>
+      )}
 
       {/* KPI Stats Grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

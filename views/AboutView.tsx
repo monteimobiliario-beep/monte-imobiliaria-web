@@ -84,8 +84,8 @@ const AboutView: React.FC = () => {
               <h2 className="text-3xl md:text-5xl font-bold text-market-navy tracking-tight leading-tight">{t('about.portfolio.title')} <br/><span className="text-market-blue">{t('about.portfolio.subtitle')}</span></h2>
             </div>
             <div className="flex gap-4">
-               <button onClick={prevProject} className="p-4 rounded-xl border border-slate-200 hover:bg-market-blue hover:text-white transition-all active:scale-95"><ChevronLeft size={24} /></button>
-               <button onClick={nextProject} className="p-4 rounded-xl border border-slate-200 hover:bg-market-blue hover:text-white transition-all active:scale-95"><ChevronRight size={24} /></button>
+               <button onClick={prevProject} className="p-4 rounded-xl border border-slate-200 hover:bg-market-blue hover:text-market-on-primary transition-all active:scale-95"><ChevronLeft size={24} /></button>
+               <button onClick={nextProject} className="p-4 rounded-xl border border-slate-200 hover:bg-market-blue hover:text-market-on-primary transition-all active:scale-95"><ChevronRight size={24} /></button>
             </div>
           </div>
 
@@ -101,7 +101,7 @@ const AboutView: React.FC = () => {
                 <div className="absolute bottom-12 left-8 right-8 flex flex-col md:flex-row md:items-end justify-between gap-8">
                   <div className="max-w-2xl bg-white/10 backdrop-blur-md p-8 rounded-3xl border border-white/20 shadow-2xl">
                     <div className="flex items-center gap-3 mb-4">
-                      <span className="px-3 py-1 bg-market-blue text-white text-[10px] font-bold uppercase tracking-widest rounded-lg shadow-lg">{t('about.portfolio.delivered')}</span>
+                      <span className="px-3 py-1 bg-market-blue text-market-on-primary text-[10px] font-bold uppercase tracking-widest rounded-lg shadow-lg">{t('about.portfolio.delivered')}</span>
                       <span className="flex items-center gap-2 text-[11px] font-bold text-white/80 uppercase tracking-widest"><MapPin size={14} className="text-market-blue" /> Beira, MZ</span>
                     </div>
                     <h3 className="text-2xl md:text-4xl font-bold text-white tracking-tight leading-tight">{proj.name}</h3>
@@ -115,10 +115,10 @@ const AboutView: React.FC = () => {
 
       {/* Banner de Encerramento CTA - Modern Blue */}
       <section className="mt-24 px-6 max-w-7xl mx-auto">
-         <div className="bg-market-blue rounded-[2.5rem] p-12 md:p-20 text-white relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-12 shadow-2xl">
+         <div className="bg-market-blue rounded-[2.5rem] p-12 md:p-20 text-market-on-primary relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-12 shadow-2xl">
             <div className="relative z-10 max-w-2xl text-center md:text-left">
                <h2 className="text-3xl md:text-5xl font-bold tracking-tight leading-tight mb-6">{t('about.cta.title')}</h2>
-               <p className="text-white/80 text-lg md:text-xl leading-relaxed">
+               <p className="opacity-85 text-lg md:text-xl leading-relaxed">
                  {t('about.cta.desc')}
                </p>
             </div>

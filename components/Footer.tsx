@@ -3,6 +3,7 @@ import { Phone, Mail, MapPin, Facebook, Instagram, Linkedin, ChevronUp } from 'l
 import { useBranding } from '../BrandingContext';
 import { useTranslation } from '../src/i18nContext';
 import { NavLink } from 'react-router-dom';
+import CampaignBadge from './CampaignBadge';
 
 const Footer: React.FC = () => {
   const { settings } = useBranding();
@@ -18,7 +19,7 @@ const Footer: React.FC = () => {
       {/* Botão Rolar para Cima */}
       <button 
         onClick={scrollToTop}
-        className="absolute -top-6 right-8 md:right-12 w-12 h-12 bg-market-blue text-white rounded-full flex items-center justify-center shadow-lg hover:scale-110 active:scale-90 transition-all z-20"
+        className="absolute -top-6 right-8 md:right-12 w-12 h-12 bg-market-blue hover:bg-market-blue-hover text-market-on-primary rounded-full flex items-center justify-center shadow-lg hover:scale-110 active:scale-90 transition-all z-20"
         title="Rolar para Cima"
       >
         <ChevronUp size={24} />
@@ -39,9 +40,9 @@ const Footer: React.FC = () => {
             {t('footer.tagline')}
           </p>
           <div className="flex gap-4">
-            <a href="https://web.facebook.com/profile.php?id=100090022435019" target="_blank" rel="noopener noreferrer" className="p-3 bg-white/5 rounded-xl hover:bg-market-blue hover:text-white transition-all border border-white/10 flex items-center justify-center" aria-label="Facebook"><Facebook size={20} /></a>
-            <a href="https://www.instagram.com/monteimobiliaria?igsh=MWF5Zzk1ejdwMjJ6Mw==" target="_blank" rel="noopener noreferrer" className="p-3 bg-white/5 rounded-xl hover:bg-market-blue hover:text-white transition-all border border-white/10 flex items-center justify-center" aria-label="Instagram"><Instagram size={20} /></a>
-            <a href="https://www.linkedin.com/in/monte-imobili%C3%A1ria-a8345a300?utm_source=share_via&utm_content=profile&utm_medium=member_android" target="_blank" rel="noopener noreferrer" className="p-3 bg-white/5 rounded-xl hover:bg-market-blue hover:text-white transition-all border border-white/10 flex items-center justify-center" aria-label="LinkedIn"><Linkedin size={20} /></a>
+            <a href="https://web.facebook.com/profile.php?id=100090022435019" target="_blank" rel="noopener noreferrer" className="p-3 bg-white/5 rounded-xl hover:bg-market-blue hover:text-market-on-primary transition-all border border-white/10 flex items-center justify-center" aria-label="Facebook"><Facebook size={20} /></a>
+            <a href="https://www.instagram.com/monteimobiliaria?igsh=MWF5Zzk1ejdwMjJ6Mw==" target="_blank" rel="noopener noreferrer" className="p-3 bg-white/5 rounded-xl hover:bg-market-blue hover:text-market-on-primary transition-all border border-white/10 flex items-center justify-center" aria-label="Instagram"><Instagram size={20} /></a>
+            <a href="https://www.linkedin.com/in/monte-imobili%C3%A1ria-a8345a300?utm_source=share_via&utm_content=profile&utm_medium=member_android" target="_blank" rel="noopener noreferrer" className="p-3 bg-white/5 rounded-xl hover:bg-market-blue hover:text-market-on-primary transition-all border border-white/10 flex items-center justify-center" aria-label="LinkedIn"><Linkedin size={20} /></a>
           </div>
         </div>
 
@@ -84,7 +85,10 @@ const Footer: React.FC = () => {
       </div>
 
       <div className="max-w-[1500px] mx-auto pt-8 border-t border-white/10 flex flex-col md:flex-row justify-between items-center gap-4 text-xs font-bold uppercase tracking-[0.2em] text-white/30">
-        <p>© 2024 Monte Hub Group.</p>
+        <div className="flex flex-wrap items-center justify-center md:justify-start gap-4">
+          <p>© 2024 Monte Hub Group.</p>
+          <CampaignBadge variant="footer" />
+        </div>
         <div className="flex gap-6">
           <button className="hover:text-white transition-colors">{t('footer.legal.privacy')}</button>
           <button className="hover:text-white transition-colors">{t('footer.legal.terms')}</button>

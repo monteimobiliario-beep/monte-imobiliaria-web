@@ -141,7 +141,7 @@ const Header: React.FC<HeaderProps> = ({ user, onLogout, onOpenSidebar }) => {
         
         <div ref={searchRef} className="hidden sm:flex relative max-w-xs w-full">
           <span className="absolute inset-y-0 left-2.5 flex items-center text-slate-400">
-            {isSearching ? <Loader2 size={12} className="animate-spin text-blue-600" /> : <Search size={12} />}
+            {isSearching ? <Loader2 size={12} className="animate-spin text-market-blue" /> : <Search size={12} />}
           </span>
           <input
             type="text"
@@ -149,7 +149,7 @@ const Header: React.FC<HeaderProps> = ({ user, onLogout, onOpenSidebar }) => {
             onChange={(e) => setQuery(e.target.value)}
             onFocus={() => query.length >= 2 && setShowResults(true)}
             placeholder={t('header.search')}
-            className="w-full pl-8 pr-8 py-1.5 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/10 border transition-all text-[11px] font-bold bg-slate-50 border-slate-200 text-slate-900"
+            className="w-full pl-8 pr-8 py-1.5 rounded-lg focus:outline-none focus:ring-2 focus:ring-market-blue/10 border transition-all text-[11px] font-bold bg-slate-50 border-slate-200 text-slate-900"
           />
           {query && (
             <button 
@@ -199,7 +199,7 @@ const Header: React.FC<HeaderProps> = ({ user, onLogout, onOpenSidebar }) => {
           {language.toUpperCase()}
         </button>
 
-        <button className="relative p-1.5 rounded-lg transition-all text-slate-400 hover:text-blue-600 hover:bg-slate-50">
+        <button className="relative p-1.5 rounded-lg transition-all text-slate-400 hover:text-market-blue hover:bg-slate-50">
           <Bell size={16} className={unreadApplications > 0 ? "text-indigo-500 animate-pulse" : ""} />
           {unreadApplications > 0 && (
             <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-red-500 border-2 border-white rounded-full"></span>

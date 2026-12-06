@@ -4,6 +4,8 @@
 @theme {
   --color-market-navy: #0F172A;
   --color-market-blue: #0052FF;
+  --color-market-blue-hover: #1D4ED8;
+  --color-market-on-primary: #FFFFFF;
   --color-market-gold: #D4AF37;
   --color-market-accent: #10B981;
   --color-market-slate: #64748B;
@@ -12,6 +14,13 @@
   --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --theme-primary: #0052FF;
+  --theme-primary-hover: #1D4ED8;
+  --theme-on-primary: #FFFFFF;
+  --theme-accent-text: #0052FF;
 }
 
 @layer components {
@@ -77,7 +86,7 @@
   }
 
   .market-button-primary {
-    @apply bg-market-blue text-white hover:bg-blue-700 shadow-lg shadow-market-blue/20 hover:shadow-xl hover:shadow-market-blue/30 hover:-translate-y-0.5;
+    @apply bg-market-blue text-market-on-primary hover:bg-market-blue-hover shadow-lg shadow-market-blue/20 hover:shadow-xl hover:shadow-market-blue/30 hover:-translate-y-0.5;
   }
 
   .market-button-outline {
@@ -90,6 +99,27 @@
 
   .text-gradient {
     @apply bg-clip-text text-transparent bg-gradient-to-r from-market-blue to-market-accent;
+  }
+
+  :root[data-campaign] .text-gradient {
+    background-image: linear-gradient(to right, var(--theme-primary), var(--theme-primary-hover));
+  }
+
+  /* Garantia de contraste escuro sobre fundo amarelo/dourado no Setembro Amarelo */
+  :root[data-campaign="setembro-amarelo"] .bg-market-blue.text-white,
+  :root[data-campaign="setembro-amarelo"] .hover\:bg-market-blue:hover,
+  :root[data-campaign="setembro-amarelo"] .group:hover .group-hover\:bg-market-blue.group-hover\:text-white {
+    color: var(--color-market-on-primary);
+  }
+
+  :root[data-campaign="setembro-amarelo"] nav .text-market-blue,
+  :root[data-campaign="setembro-amarelo"] .bg-white .text-market-blue,
+  :root[data-campaign="setembro-amarelo"] .bg-slate-50 .text-market-blue {
+    color: var(--theme-accent-text);
+  }
+
+  :root[data-campaign="setembro-amarelo"] .bg-market-navy .text-market-blue {
+    color: var(--theme-primary);
   }
 
   .custom-scrollbar::-webkit-scrollbar {

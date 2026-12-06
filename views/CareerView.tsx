@@ -54,31 +54,42 @@ const CareerView: React.FC = () => {
 
     try {
       const now = new Date().toISOString();
-      const payload = {
-        vacancy_id: selectedJob?.id, 
-        name: applyForm.name.trim(),
-        email: applyForm.email.trim(), 
-        phone: applyForm.phone.trim(), 
-        resume_url: applyForm.cv_url.trim(),
-        message: applyForm.message.trim(), 
+      const primaryPayload = {
+        job_id: selectedJob?.id,
+        job_title: selectedJob?.title || 'Vaga Geral',
+        applicant_name: applyForm.name.trim(),
+        applicant_email: applyForm.email.trim(),
+        applicant_phone: applyForm.phone.trim(),
+        applicant_linkedin: applyForm.linkedin.trim(),
+        cv_url: applyForm.cv_url.trim(),
+        cover_letter_url: applyForm.cover_letter_url.trim(),
+        message: applyForm.message.trim(),
         status: 'Pendente',
         created_at: now
       };
 
-      console.log("Submitting job application to db.hr('job_applications'):", payload);
-      
-      const { error } = await db.hr('job_applications').insert([payload]);
+      let { error } = await db.hr('job_applications').insert([primaryPayload]);
       
       if (error) {
-        console.warn("Aviso ao inserir candidatura:", error);
-        throw error;
+        // Fallback for legacy column naming
+        const fallbackPayload = {
+          vacancy_id: selectedJob?.id, 
+          name: applyForm.name.trim(),
+          email: applyForm.email.trim(), 
+          phone: applyForm.phone.trim(), 
+          resume_url: applyForm.cv_url.trim(),
+          message: applyForm.message.trim(), 
+          status: 'Pendente',
+          created_at: now
+        };
+        const retry = await db.hr('job_applications').insert([fallbackPayload]);
+        if (retry.error) throw retry.error;
       }
       
       setApplyStatus('success');
     } catch (err: any) {
       console.warn("Aviso na candidatura:", err);
       setApplyStatus('error');
-      alert("Erro ao submeter candidatura: " + (err.message || "Por favor, tente novamente."));
     } finally {
       setIsApplying(false);
     }
@@ -86,7 +97,7 @@ const CareerView: React.FC = () => {
 
   if (loading) return (
     <div className="py-32 flex flex-col items-center gap-4 bg-white min-h-[60vh]">
-       <Loader2 className="animate-spin text-blue-600" size={48} />
+       <Loader2 className="animate-spin text-market-blue" size={48} />
        <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest animate-pulse">{t('careers.syncing')}</p>
     </div>
   );
@@ -179,7 +190,7 @@ const CareerView: React.FC = () => {
                    </a>
                    <a 
                      href={`mailto:info@monteimobiliaria.com?subject=Candidatura: ${selectedJob?.title} - ${applyForm.name}&body=Olá Equipa de RH,%0A%0AEfetuou a candidatura para a vaga de ${selectedJob?.title}.%0A%0ADados do Candidato:%0ANome: ${applyForm.name}%0AEmail: ${applyForm.email}%0A%0ADocumentação:%0ACV: ${applyForm.cv_url}%0ACarta de Manifestação: ${applyForm.cover_letter_url}%0ALinkedIn: ${applyForm.linkedin || 'N/D'}%0A%0AMensagem: ${applyForm.message}`}
-                     className="p-5 bg-market-blue text-white rounded-2xl flex flex-col items-center gap-3 transition-all hover:scale-[1.02] shadow-lg active:scale-95"
+                     className="p-5 bg-market-blue hover:bg-market-blue-hover text-market-on-primary rounded-2xl flex flex-col items-center gap-3 transition-all hover:scale-[1.02] shadow-lg active:scale-95"
                    >
                       <Mail size={24} />
                       <span className="text-[10px] font-black uppercase tracking-widest">Enviar via Email</span>

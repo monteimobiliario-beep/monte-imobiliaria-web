@@ -53,7 +53,7 @@ const DashboardView: React.FC = () => {
         db.catalog('properties').select('*'),
         db.catalog('contact_requests').select('*', { count: 'exact', head: true }),
         db.hr('job_applications').select('*', { count: 'exact', head: true }).eq('status', 'Pendente'),
-        db.hr('job_applications').select('id, vacancy_id, name, email, phone, resume_url, message, status, created_at, job_vacancies:vacancy_id (title)').order('created_at', { ascending: false }).limit(4),
+        db.hr('job_applications').select('*').order('created_at', { ascending: false }).limit(4),
         db.finance('projects').select('*', { count: 'exact', head: true }),
         db.fleet('vehicles').select('*', { count: 'exact', head: true })
       ]);
@@ -65,14 +65,14 @@ const DashboardView: React.FC = () => {
       const rawApps = recentAppsRes.data || [];
       const mappedApps: JobApplication[] = rawApps.map((app: any) => ({
         id: app.id,
-        job_id: app.vacancy_id || '',
-        job_title: app.job_vacancies?.title || 'Vaga Geral',
-        applicant_name: app.name || '',
-        applicant_email: app.email || '',
-        applicant_phone: app.phone || '',
-        cv_url: app.resume_url || '',
-        cover_letter_url: '',
-        applicant_linkedin: '',
+        job_id: app.job_id || app.vacancy_id || '',
+        job_title: app.job_title || app.job_vacancies?.title || 'Vaga Geral',
+        applicant_name: app.applicant_name || app.name || '',
+        applicant_email: app.applicant_email || app.email || '',
+        applicant_phone: app.applicant_phone || app.phone || '',
+        cv_url: app.cv_url || app.resume_url || '',
+        cover_letter_url: app.cover_letter_url || '',
+        applicant_linkedin: app.applicant_linkedin || '',
         message: app.message || '',
         status: app.status || 'Pendente',
         created_at: app.created_at

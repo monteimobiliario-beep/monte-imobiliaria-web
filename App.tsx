@@ -310,7 +310,7 @@ const App: React.FC = () => {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.5, y: 20 }}
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="fixed bottom-8 right-8 z-[100] w-12 h-12 bg-market-blue text-white rounded-2xl shadow-2xl flex items-center justify-center hover:bg-market-navy hover:-translate-y-2 transition-all"
+            className="fixed bottom-8 right-8 z-[100] w-12 h-12 bg-market-blue text-market-on-primary rounded-2xl shadow-2xl flex items-center justify-center hover:bg-market-navy hover:text-white hover:-translate-y-2 transition-all"
           >
             <ArrowUp size={20} />
           </motion.button>

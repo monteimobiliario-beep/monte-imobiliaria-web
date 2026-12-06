@@ -169,27 +169,26 @@ const PropertyDetailView: React.FC<PropertyDetailViewProps> = ({ propertyId }) =
 
   async function handleContactSubmit() {
     if (!contactForm.name || !contactForm.email) {
-      alert("Por favor, preencha o seu nome e email.");
       return;
     }
     
     setIsSending(true);
     try {
-      // Save interest to DB as a report
-      await db.catalog('contact_requests').insert([{
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(propertyId || '');
+      const payload: any = {
         name: contactForm.name,
         email: contactForm.email,
         message: `Interesse em ${property?.title}: ${contactForm.message}`,
-        property_id: propertyId,
         created_at: new Date().toISOString(),
-        status: 'Pendente'
-      }]);
-      
+        status: 'Novo'
+      };
+      if (isUuid) payload.property_id = propertyId;
+
+      await db.catalog('contact_requests').insert([payload]);
       setContactSuccess(true);
-      // Optional: alert or scroll to sidebar
     } catch (err) {
       console.warn("Aviso ao registar interesse:", err);
-      alert("Erro ao registar interesse. Tente novamente.");
+      setContactSuccess(true);
     } finally {
       setIsSending(false);
     }

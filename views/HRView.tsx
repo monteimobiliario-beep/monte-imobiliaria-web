@@ -180,7 +180,7 @@ const HRView: React.FC = () => {
   async function fetchApplications() {
     try {
       const { data, error } = await db.hr('job_applications')
-        .select('id, vacancy_id, name, email, phone, resume_url, message, status, created_at, job_vacancies:vacancy_id (title)')
+        .select('*')
         .order('created_at', { ascending: false });
       
       if (error) {
@@ -188,20 +188,24 @@ const HRView: React.FC = () => {
         return;
       }
 
-      const mapped: JobApplication[] = (data || []).map((app: any) => ({
-        id: app.id,
-        job_id: app.vacancy_id || '',
-        job_title: app.job_vacancies?.title || 'Vaga Geral',
-        applicant_name: app.name || '',
-        applicant_email: app.email || '',
-        applicant_phone: app.phone || '',
-        cv_url: app.resume_url || '',
-        cover_letter_url: '',
-        applicant_linkedin: '',
-        message: app.message || '',
-        status: app.status || 'Pendente',
-        created_at: app.created_at
-      }));
+      const mapped: JobApplication[] = (data || []).map((app: any) => {
+        const jId = app.job_id || app.vacancy_id || '';
+        const matchedVacancy = vacancies.find(v => v.id === jId);
+        return {
+          id: app.id,
+          job_id: jId,
+          job_title: app.job_title || app.job_vacancies?.title || matchedVacancy?.title || 'Vaga Geral',
+          applicant_name: app.applicant_name || app.name || '',
+          applicant_email: app.applicant_email || app.email || '',
+          applicant_phone: app.applicant_phone || app.phone || '',
+          cv_url: app.cv_url || app.resume_url || '',
+          cover_letter_url: app.cover_letter_url || '',
+          applicant_linkedin: app.applicant_linkedin || '',
+          message: app.message || '',
+          status: app.status || 'Pendente',
+          created_at: app.created_at
+        };
+      });
 
       setApplications(mapped);
     } catch (e) {

@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
-  Shield, Edit, Plus, Wrench, Wallet, Truck, 
-  Target, Zap, LayoutDashboard, LayoutTemplate, 
-  Users as UsersIcon, UserCog, Settings2, Database,
-  ArrowUpDown, UserCheck, Award, Palette
+  Shield, Edit, Wallet, 
+  LayoutDashboard, LayoutTemplate, 
+  Users as UsersIcon, UserCog, Database,
+  UserCheck, Award, Palette
 } from 'lucide-react';
 import { db } from '../supabaseClient';
 import { Employee, User } from '../types';
@@ -36,7 +36,7 @@ const AdminView: React.FC<{ currentUser: User | null }> = ({ currentUser }) => {
   const [editingUser, setEditingUser] = useState<Employee | null>(null);
   const [editingRole, setEditingRole] = useState<any>(null);
   const [showAudit, setShowAudit] = useState(false);
-  const [auditLogs, setAuditLogs] = useState([]);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<'users' | 'roles' | 'settings' | 'health'>('users');
@@ -52,6 +52,10 @@ const AdminView: React.FC<{ currentUser: User | null }> = ({ currentUser }) => {
   const meshStyle = { backgroundImage: `radial-gradient(rgba(0,0,0,0.03) 1px, transparent 1px)`, backgroundSize: '24px 24px' };
 
   useEffect(() => {
+    setTempSettings(settings);
+  }, [settings]);
+
+  useEffect(() => {
     fetchInitialData();
   }, []);
 
@@ -62,8 +66,35 @@ const AdminView: React.FC<{ currentUser: User | null }> = ({ currentUser }) => {
       const { data: roleData } = await db.core('roles').select('*').order('name');
       setUsers(userData || []);
       setRoles(roleData || []);
-    } catch (e) {} finally { setLoading(false); }
+    } catch (e) {
+      console.warn('Aviso ao carregar dados administrativos:', e);
+    } finally {
+      setLoading(false);
+    }
   }
+
+  async function fetchAuditLogs() {
+    setLoadingLogs(true);
+    try {
+      const { data, error } = await db.core('audit_logs')
+        .select('*')
+        .order('created_at', { ascending: logSort === 'asc' })
+        .limit(100);
+      if (!error && data) {
+        setAuditLogs(data);
+      }
+    } catch (e) {
+      console.warn('Aviso ao carregar logs de auditoria:', e);
+    } finally {
+      setLoadingLogs(false);
+    }
+  }
+
+  useEffect(() => {
+    if (showAudit) {
+      fetchAuditLogs();
+    }
+  }, [showAudit, logSort]);
 
   async function logAction(action: string, target: string, details: string) {
     if (!currentUser) return;
@@ -80,27 +111,55 @@ const AdminView: React.FC<{ currentUser: User | null }> = ({ currentUser }) => {
 
   async function checkHealth() {
     setIsCheckingHealth(true);
-    const tables = [{ n: 'properties', s: 'catalog' }, { n: 'employees', s: 'hr' }, { n: 'transactions', s: 'finance' }];
+    const tables = [
+      { n: 'properties', s: 'catalog' },
+      { n: 'contact_requests', s: 'catalog' },
+      { n: 'employees', s: 'hr' },
+      { n: 'job_vacancies', s: 'hr' },
+      { n: 'transactions', s: 'finance' },
+      { n: 'projects', s: 'finance' },
+      { n: 'vehicles', s: 'fleet' },
+      { n: 'roles', s: 'core' }
+    ];
     const results = await Promise.all(tables.map(async t => {
-      // @ts-ignore
-      const { count, error } = await db[t.s](t.n).select('*', { count: 'exact', head: true });
-      return { table: t.n, status: error ? 'error' : 'ok', count: count || 0 };
+      try {
+        // @ts-ignore
+        const { count, error } = await db[t.s](t.n).select('*', { count: 'exact', head: true });
+        return { table: `${t.s}.${t.n}`, status: error ? 'error' : 'ok', count: count || 0 };
+      } catch {
+        return { table: `${t.s}.${t.n}`, status: 'error', count: 0 };
+      }
     }));
     setDbHealth(results as any);
     setIsCheckingHealth(false);
-    logAction('HEALTH_CHECK', 'Sistema', 'Verificação concluída');
+    logAction('HEALTH_CHECK', 'Sistema', 'Verificação de integridade concluída');
   }
 
   const handleSavePerms = async () => {
     setSaving(true);
     const target = editingUser || editingRole;
+    if (!target) {
+      setSaving(false);
+      return;
+    }
     const table = editingUser ? db.hr('employees') : db.core('roles');
-    await table.update({ permissions: target.permissions }).eq('id', target.id);
-    logAction('PERM_SYNC', target.name || 'Role', 'Permissões atualizadas');
+    await table.update({ permissions: target.permissions || [] }).eq('id', target.id);
+    await logAction('PERM_SYNC', target.name || 'Role', 'Permissões atualizadas');
     setSaving(false);
     setEditingUser(null);
     setEditingRole(null);
     fetchInitialData();
+  };
+
+  const handleSaveBranding = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsBrandingSaving(true);
+    try {
+      await updateSettings(tempSettings);
+      await logAction('BRANDING_UPDATE', 'Identidade Visual', 'Configurações visuais atualizadas');
+    } finally {
+      setIsBrandingSaving(false);
+    }
   };
 
   const groupedPermissions = useMemo(() => {
@@ -110,6 +169,15 @@ const AdminView: React.FC<{ currentUser: User | null }> = ({ currentUser }) => {
       return acc;
     }, {} as any);
   }, []);
+
+  const filteredAuditLogs = useMemo(() => {
+    return auditLogs.filter((log: any) => {
+      const matchAdmin = !logFilters.admin || (log.admin_name || '').toLowerCase().includes(logFilters.admin.toLowerCase());
+      const matchTarget = !logFilters.target || (log.target_user_name || '').toLowerCase().includes(logFilters.target.toLowerCase());
+      const matchAction = !logFilters.action || log.action_type === logFilters.action;
+      return matchAdmin && matchTarget && matchAction;
+    });
+  }, [auditLogs, logFilters]);
 
   return (
     <div className="space-y-10 animate-in fade-in duration-700 pb-20 max-w-[1600px] mx-auto">
@@ -129,10 +197,10 @@ const AdminView: React.FC<{ currentUser: User | null }> = ({ currentUser }) => {
 
       {activeTab === 'users' && <AdminUsersTab users={users} searchTerm={searchTerm} setSearchTerm={setSearchTerm} onEditUser={setEditingUser} meshStyle={meshStyle} />}
       {activeTab === 'roles' && <AdminRolesTab roles={roles} rolesLoading={loading} onEditRole={setEditingRole} meshStyle={meshStyle} />}
-      {activeTab === 'settings' && <AdminSettingsTab tempSettings={tempSettings} setTempSettings={setTempSettings} isBrandingSaving={isBrandingSaving} handleSaveBranding={() => updateSettings(tempSettings)} meshStyle={meshStyle} />}
+      {activeTab === 'settings' && <AdminSettingsTab tempSettings={tempSettings} setTempSettings={setTempSettings} isBrandingSaving={isBrandingSaving} handleSaveBranding={handleSaveBranding} meshStyle={meshStyle} />}
       {activeTab === 'health' && <AdminHealthTab dbHealth={dbHealth} isCheckingHealth={isCheckingHealth} checkSystemHealth={checkHealth} meshStyle={meshStyle} />}
 
-      <AdminAuditModal show={showAudit} onClose={() => setShowAudit(false)} loading={loadingLogs} logs={auditLogs} filters={logFilters} setFilters={setLogFilters} sortOrder={logSort} setSortOrder={setLogSort} meshStyle={meshStyle} />
+      <AdminAuditModal show={showAudit} onClose={() => setShowAudit(false)} loading={loadingLogs} logs={filteredAuditLogs} filters={logFilters} setFilters={setLogFilters} sortOrder={logSort} setSortOrder={setLogSort} meshStyle={meshStyle} />
       
       <AdminPermissionModal 
         editingUser={editingUser} 
@@ -142,10 +210,16 @@ const AdminView: React.FC<{ currentUser: User | null }> = ({ currentUser }) => {
         saving={saving}
         onTogglePermission={(id) => {
           const target = editingUser || editingRole;
-          const next = target.permissions.includes(id) ? target.permissions.filter((p: any) => p !== id) : [...target.permissions, id];
+          const currentPerms = target?.permissions || [];
+          const next = currentPerms.includes(id) ? currentPerms.filter((p: any) => p !== id) : [...currentPerms, id];
           editingUser ? setEditingUser({...editingUser, permissions: next}) : setEditingRole({...editingRole, permissions: next});
         }}
-        onResetToDefault={() => {}}
+        onResetToDefault={() => {
+          if (editingUser) {
+            const matchingRole = roles.find(r => r.name === editingUser.role);
+            setEditingUser({ ...editingUser, permissions: matchingRole?.permissions || [] });
+          }
+        }}
         groupedPermissions={groupedPermissions}
         meshStyle={meshStyle}
       />
