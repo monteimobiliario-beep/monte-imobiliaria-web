@@ -176,29 +176,36 @@ export const AdminPermissionModal: React.FC<AdminPermissionModalProps> = ({
           ))}
         </div>
 
-        <div className="p-6 md:px-10 bg-white border-t border-slate-100 flex gap-4">
-          <button
-            type="button"
-            onClick={onSave}
-            disabled={saving}
-            className="market-button market-button-primary flex-1 py-4 text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-3"
-          >
-            {saving ? (
-              <Loader2 className="animate-spin" size={20} />
-            ) : (
-              <>
-                <Save size={20} /> Guardar Pontos de Acesso
-              </>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            className="market-button market-button-outline px-8 py-4 text-xs uppercase tracking-widest"
-          >
-            Cancelar
-          </button>
+        <div className="p-6 md:px-10 bg-white border-t border-slate-100 space-y-3">
+          {editingUser && currentPerms.length === 0 && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
+              Atenção: com 0 pontos selecionados, este utilizador herdará as permissões padrão do cargo ({editingUser.role}). Selecione pelo menos 1 ponto acima para restringir o acesso.
+            </div>
+          )}
+          <div className="flex gap-4">
+            <button
+              type="button"
+              onClick={onSave}
+              disabled={saving}
+              className="market-button market-button-primary flex-1 py-4 text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-3"
+            >
+              {saving ? (
+                <Loader2 className="animate-spin" size={20} />
+              ) : (
+                <>
+                  <Save size={20} /> Guardar Pontos de Acesso
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="market-button market-button-outline px-8 py-4 text-xs uppercase tracking-widest"
+            >
+              Cancelar
+            </button>
+          </div>
         </div>
       </div>
     </div>

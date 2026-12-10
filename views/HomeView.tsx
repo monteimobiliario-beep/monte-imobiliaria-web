@@ -11,6 +11,7 @@ import { formatImageUrl } from '../imageUtils';
 import { useBranding } from '../BrandingContext';
 import { useTranslation } from '../src/i18nContext';
 import { useNavigate } from 'react-router-dom';
+import NewYearCelebration from '../components/NewYearCelebration';
 
 const HomeView: React.FC = () => {
   const { settings } = useBranding();
@@ -186,6 +187,9 @@ const HomeView: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {/* 2. New Year Countdown (Dec 1-31) & Welcome Celebration (Jan 1-31) */}
+      <NewYearCelebration variant="banner" />
 
       {/* 3. Featured Properties */}
       <section className="py-24 px-6 md:px-12 bg-market-bg">

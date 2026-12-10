@@ -4,10 +4,12 @@ import { useBranding } from '../BrandingContext';
 import { useTranslation } from '../src/i18nContext';
 import { NavLink } from 'react-router-dom';
 import CampaignBadge from './CampaignBadge';
+import NewYearCelebration, { useCurrentYear } from './NewYearCelebration';
 
 const Footer: React.FC = () => {
   const { settings } = useBranding();
   const { t } = useTranslation();
+  const currentYear = useCurrentYear();
   const systemLogo = settings.logoUrl;
 
   const scrollToTop = () => {
@@ -86,8 +88,9 @@ const Footer: React.FC = () => {
 
       <div className="max-w-[1500px] mx-auto pt-8 border-t border-white/10 flex flex-col md:flex-row justify-between items-center gap-4 text-xs font-bold uppercase tracking-[0.2em] text-white/30">
         <div className="flex flex-wrap items-center justify-center md:justify-start gap-4">
-          <p>© 2024 Monte Hub Group.</p>
+          <p>© {currentYear} Monte Imobiliária. Todos os direitos reservados.</p>
           <CampaignBadge variant="footer" />
+          <NewYearCelebration variant="footer" />
         </div>
         <div className="flex gap-6">
           <button className="hover:text-white transition-colors">{t('footer.legal.privacy')}</button>
