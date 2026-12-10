@@ -18,9 +18,21 @@ const Navbar: React.FC<NavbarProps> = ({ isLoggedIn }) => {
   const navigate = useNavigate();
 
   useEffect(() => {
+    let ticking = false;
     const handleScroll = () => {
-      setScrolled(window.scrollY > 50);
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(() => {
+        const y = window.scrollY;
+        setScrolled(prev => {
+          if (!prev && y > 80) return true;
+          if (prev && y < 20) return false;
+          return prev;
+        });
+        ticking = false;
+      });
     };
+    handleScroll();
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
@@ -41,52 +53,49 @@ const Navbar: React.FC<NavbarProps> = ({ isLoggedIn }) => {
   };
 
   return (
-    <div className={`w-full sticky top-0 z-50 transition-all duration-300 ${scrolled ? 'translate-y-0' : ''}`}>
-      {/* Top Info Bar - Professional */}
-      {!scrolled && (
-        <div className="hidden lg:flex bg-market-navy text-white/70 py-2.5 px-8 justify-between text-[11px] font-semibold tracking-wider animate-in fade-in slide-in-from-top-2 duration-500">
-          <div className="flex gap-8">
-            <a href="https://wa.me/258875018283" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 hover:text-market-blue transition-colors">
-              <Phone size={12} className="text-market-blue" /> +258 87 501 8283
-            </a>
-            <a href="mailto:info@monteimobiliaria.com" className="flex items-center gap-2 hover:text-market-blue transition-colors">
-              <Mail size={12} className="text-market-blue" /> info@monteimobiliaria.com
-            </a>
-          </div>
-          <div className="flex items-center gap-4">
-            <CampaignBadge variant="topbar" />
-            <div className="flex items-center gap-2">
-              <MapPin size={12} className="text-market-blue" /> Alto da Manga, Beira, Moçambique
-            </div>
+    <>
+      {/* Top Info Bar - Scrolls out naturally so sticky nav height never shifts */}
+      <div className="hidden lg:flex bg-market-navy text-white/70 py-2.5 px-8 justify-between text-[11px] font-semibold tracking-wider">
+        <div className="flex gap-8">
+          <a href="https://wa.me/258875018283" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 hover:text-market-blue transition-colors">
+            <Phone size={12} className="text-market-blue" /> +258 87 501 8283
+          </a>
+          <a href="mailto:info@monteimobiliaria.com" className="flex items-center gap-2 hover:text-market-blue transition-colors">
+            <Mail size={12} className="text-market-blue" /> info@monteimobiliaria.com
+          </a>
+        </div>
+        <div className="flex items-center gap-4">
+          <CampaignBadge variant="topbar" />
+          <div className="flex items-center gap-2">
+            <MapPin size={12} className="text-market-blue" /> Alto da Manga, Beira, Moçambique
           </div>
         </div>
-      )}
+      </div>
 
-      {/* Main Navbar - Modern Portal */}
-      <nav className={`transition-all duration-500 border-b ${
-        scrolled 
-          ? 'bg-white/70 backdrop-blur-md border-slate-200/50 py-1.5 shadow-lg scale-[0.98] mt-2 mx-4 rounded-2xl' 
-          : 'bg-white border-slate-100 py-3 shadow-sm'
-      } px-4 lg:px-12`}>
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <NavLink to="/" className="flex items-center gap-3 group text-left">
-            <div className={`transition-all duration-500 flex items-center justify-center ${scrolled ? 'w-10 h-10' : 'w-16 h-16'}`}>
-              <img 
-                src={systemLogo || null} 
-                alt="Monte Logo" 
-                className="w-full h-full object-contain" 
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = 'https://raw.githubusercontent.com/lucide-react/lucide/main/icons/building-2.svg';
-                }}
-              />
-            </div>
-            <div className={`flex flex-col transition-all duration-500 origin-left ${scrolled ? 'scale-90 -ml-1' : ''}`}>
-              <span className="font-bold text-lg lg:text-xl leading-none tracking-tight text-market-navy whitespace-nowrap">Monte <span className="text-market-blue">Imobiliária</span></span>
-              {!scrolled && (
+      {/* Main Sticky Navbar - Fixed height prevents scroll feedback jitter */}
+      <header className="w-full sticky top-0 z-50">
+        <nav className={`transition-colors duration-300 border-b py-2.5 px-4 lg:px-12 ${
+          scrolled 
+            ? 'bg-white/95 backdrop-blur-md border-slate-200/70 shadow-lg' 
+            : 'bg-white border-slate-100 shadow-sm'
+        }`}>
+          <div className="max-w-7xl mx-auto flex items-center justify-between">
+            <NavLink to="/" className="flex items-center gap-3 group text-left">
+              <div className="w-12 h-12 flex items-center justify-center shrink-0">
+                <img 
+                  src={systemLogo || null} 
+                  alt="Monte Logo" 
+                  className="w-full h-full object-contain" 
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).src = 'https://raw.githubusercontent.com/lucide-react/lucide/main/icons/building-2.svg';
+                  }}
+                />
+              </div>
+              <div className="flex flex-col">
+                <span className="font-bold text-lg lg:text-xl leading-none tracking-tight text-market-navy whitespace-nowrap">Monte <span className="text-market-blue">Imobiliária</span></span>
                 <span className="text-[10px] uppercase tracking-widest text-market-blue font-black mt-1">{t('nav.tagline')}</span>
-              )}
-            </div>
-          </NavLink>
+              </div>
+            </NavLink>
 
           {/* Desktop Nav */}
           <div className="hidden md:flex items-center gap-6">
@@ -169,8 +178,9 @@ const Navbar: React.FC<NavbarProps> = ({ isLoggedIn }) => {
             </div>
           </div>
         )}
-      </nav>
-    </div>
+        </nav>
+      </header>
+    </>
   );
 };
 

@@ -59,10 +59,21 @@ const App: React.FC = () => {
     document.documentElement.classList.remove('dark');
     localStorage.removeItem('monte_theme');
     
+    let ticking = false;
     const handleScroll = () => {
-      setShowScrollTop(window.scrollY > 400);
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(() => {
+        const y = window.scrollY;
+        setShowScrollTop(prev => {
+          if (!prev && y > 420) return true;
+          if (prev && y < 320) return false;
+          return prev;
+        });
+        ticking = false;
+      });
     };
-    window.addEventListener('scroll', handleScroll);
+    window.addEventListener('scroll', handleScroll, { passive: true });
 
     return () => {
       window.removeEventListener('scroll', handleScroll);
@@ -253,7 +264,7 @@ const App: React.FC = () => {
         name: isOwner ? 'Administrador Geral' : (emp?.name || cleanEmail.split('@')[0]),
         email: sbUser.email,
         role: isOwner ? UserRole.ADMIN : (emp?.role || UserRole.EMPLOYEE),
-        avatar: emp?.avatar || `https://picsum.photos/seed/${sbUser.id}/100`,
+        avatar: emp?.avatar || '',
         permissions: resolvedPermissions
       };
       setCurrentUser(user);
@@ -267,7 +278,7 @@ const App: React.FC = () => {
           name: 'Administrador Geral',
           email: sbUser.email,
           role: UserRole.ADMIN,
-          avatar: `https://picsum.photos/seed/${sbUser.id}/100`,
+          avatar: '',
           permissions: OWNER_PERMISSIONS
         };
         setCurrentUser(ownerUser);
@@ -328,7 +339,7 @@ const App: React.FC = () => {
   }
 
   const publicLayout = (content: React.ReactNode) => (
-    <div className={`min-h-screen flex flex-col bg-white text-slate-900`}>
+    <div className="min-h-screen flex flex-col bg-white text-slate-900 overflow-x-clip">
       <Navbar isLoggedIn={!!currentUser} />
       <main className="flex-1">{content}</main>
       <Footer />

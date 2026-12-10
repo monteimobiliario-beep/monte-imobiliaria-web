@@ -126,14 +126,19 @@ function isPlaceholderKey(apiKey) {
   );
 }
 
-async function executeWithRetry(
+async function executeStrict(
   prompt,
   systemInstruction,
-  { apiKey: overrideKey, model = process.env.GEMINI_MODEL || 'gemini-3.8-flash', maxRetries = 2 } = {}
+  { apiKey: overrideKey, model = process.env.GEMINI_MODEL || 'gemini-2.5-flash', maxRetries = 2 } = {}
 ) {
   const apiKey = resolveApiKey(overrideKey);
   if (isPlaceholderKey(apiKey)) {
-    return FALLBACK_NOT_CONFIGURED;
+    return {
+      ok: false,
+      status: 503,
+      error: 'GEMINI_NOT_CONFIGURED',
+      message: 'Chave Gemini (GEMINI_API_KEY) não configurada no servidor. Adicione-a nos Segredos para gerar descrições com IA.',
+    };
   }
 
   let activeModel = model;
@@ -153,12 +158,21 @@ async function executeWithRetry(
         contents: prompt,
         config: {
           systemInstruction: systemInstruction || DEFAULT_SYSTEM_INSTRUCTION,
-          temperature: 0.8,
+          temperature: 0.75,
           topP: 0.95,
         },
       });
 
-      return response.text || 'Monte AI: Análise concluída com sucesso.';
+      const generated = (response.text || '').trim();
+      if (!generated) {
+        return {
+          ok: false,
+          status: 502,
+          error: 'EMPTY_RESPONSE',
+          message: 'A IA não devolveu texto. Tente adicionar mais detalhes e gerar novamente.',
+        };
+      }
+      return { ok: true, text: generated };
     } catch (error) {
       const errorMsg = error?.message || String(error);
 
@@ -176,7 +190,12 @@ async function executeWithRetry(
         errorMsg.includes('API key not valid') ||
         errorMsg.includes('API_KEY_INVALID')
       ) {
-        return FALLBACK_AUTH_ERROR;
+        return {
+          ok: false,
+          status: 502,
+          error: 'GEMINI_AUTH_ERROR',
+          message: 'Chave Gemini inválida ou sem permissão no servidor.',
+        };
       }
 
       if (
@@ -193,6 +212,19 @@ async function executeWithRetry(
     }
   }
 
+  return {
+    ok: false,
+    status: 502,
+    error: 'GEMINI_UNAVAILABLE',
+    message: 'Serviço de IA temporariamente indisponível. Tente novamente em instantes.',
+  };
+}
+
+async function executeWithRetry(prompt, systemInstruction, options = {}) {
+  const result = await executeStrict(prompt, systemInstruction, options);
+  if (result.ok) return result.text;
+  if (result.error === 'GEMINI_NOT_CONFIGURED') return FALLBACK_NOT_CONFIGURED;
+  if (result.error === 'GEMINI_AUTH_ERROR') return FALLBACK_AUTH_ERROR;
   return FALLBACK_GENERIC;
 }
 
@@ -344,26 +376,127 @@ export async function handleGeminiRequest(req, res, options = {}) {
         break;
       }
 
-      case '/job-description': {
-        const jobTitle = safeText(body.jobTitle, '');
-        const area = safeText(body.area, 'Geral');
-        const location = safeText(body.location, 'Maputo');
-        if (!jobTitle.trim()) {
-          sendJson(res, 400, { error: 'jobTitle is required' });
+      case '/property-description': {
+        const title = safeText(body.title, '').trim();
+        const type = safeText(body.type, '').trim();
+        const dealType = safeText(body.dealType, '').trim();
+        const location = safeText(body.location, '').trim();
+        const status = safeText(body.status, '').trim();
+        const price = safeNumber(body.price);
+        const oldPrice = safeNumber(body.oldPrice);
+        const isPromo = Boolean(body.isPromo);
+        const area = safeNumber(body.area);
+        const bedrooms = safeNumber(body.bedrooms);
+        const bathrooms = safeNumber(body.bathrooms);
+        const amenities = Array.isArray(body.amenities)
+          ? body.amenities.map((a) => safeText(a, '').trim()).filter(Boolean)
+          : [];
+        const nearby = Array.isArray(body.nearby)
+          ? body.nearby
+              .map((n) => {
+                if (!n || typeof n !== 'object') return '';
+                const label = safeText(n.label, '').trim();
+                const dist = safeText(n.distance, '').trim();
+                return label ? (dist ? `${label} (${dist})` : label) : '';
+              })
+              .filter(Boolean)
+          : [];
+        const currentDescription = safeText(body.currentDescription, '').trim();
+
+        if (!title && !location && !currentDescription && !type) {
+          sendJson(res, 400, {
+            error: 'MISSING_FIELDS',
+            message: 'Preencha pelo menos o título, localização ou alguns dizeres iniciais para gerar a descrição.',
+          });
           return true;
         }
-        const prompt = `Gere uma descrição de vaga PROFISSIONAL para "${jobTitle}" na área de "${area}", para a Monte Imobiliária em "${location}".
-  
-  FORMATAÇÃO OBRIGATÓRIA (HTML):
-  - Use <h1> para o título principal.
-  - Use <h2> para secções como "Responsabilidades", "Qualificações" e "Oferta".
-  - Use <ul> e <li> para listas de requisitos e benefícios.
-  - Use <b> para destacar palavras-chave.
-  - NÃO use caracteres markdown como # ou **. Use APENAS TAGS HTML puras.
-  - Comece a resposta diretamente com o conteúdo da descrição em HTML.
-  
-  Seja persuasivo, profissional e use Português de Moçambique.`;
-        text = await executeWithRetry(prompt, undefined, options);
+
+        const detailsLines = [
+          title ? `- Título Comercial: ${title}` : '',
+          type ? `- Tipo de Imóvel: ${type}` : '',
+          dealType ? `- Finalidade: ${dealType}` : '',
+          location ? `- Localização: ${location}` : '',
+          price > 0 ? `- Preço: ${price.toLocaleString('pt-MZ')} MT${isPromo && oldPrice > price ? ` (Em promoção; preço anterior: ${oldPrice.toLocaleString('pt-MZ')} MT)` : ''}` : '',
+          area > 0 ? `- Área: ${area} m²` : '',
+          bedrooms > 0 ? `- Quartos: ${bedrooms}` : '',
+          bathrooms > 0 ? `- Casas de banho / Banheiros: ${bathrooms}` : '',
+          status ? `- Estado: ${status}` : '',
+          amenities.length > 0 ? `- Atributos & Comodidades: ${amenities.join(', ')}` : '',
+          nearby.length > 0 ? `- Proximidades & Pontos de Interesse: ${nearby.join(', ')}` : '',
+          currentDescription ? `- Dizeres / Notas já preenchidas pelo administrador: "${currentDescription}"` : '',
+        ].filter(Boolean).join('\n');
+
+        const system =
+          'Você é um especialista em marketing imobiliário de alto padrão da Monte Imobiliária em Moçambique. Escreva descrições comerciais claras, elegantes, persuasivas e naturais em Português de Moçambique.';
+        const prompt = `Redija uma descrição comercial completa e bem estruturada para este imóvel com base ESTRITAMENTE nos dados e dizeres fornecidos abaixo.
+
+DADOS PREENCHIDOS DO IMÓVEL:
+${detailsLines}
+
+REGRAS OBRIGATÓRIAS:
+- Use EXCLUSIVAMENTE as informações e dizeres fornecidos acima. Não invente comodidades, divisões, acabamentos, preços ou distâncias que não estejam listados.
+- Se houver dizeres ou rascunho já preenchido pelo administrador, aproveite-os integralmente, melhorando a fluidez, o vocabulário e a força comercial.
+- Organize em 2 a 4 parágrafos bem legíveis, prontos para exibição na página de detalhes do imóvel.
+- Escreva apenas texto limpo (NÃO use Markdown como #, **, * ou tags HTML).
+- Comece diretamente com o texto da descrição.`;
+
+        const result = await executeStrict(prompt, system, options);
+        if (!result.ok) {
+          sendJson(res, result.status, { error: result.error, message: result.message });
+          return true;
+        }
+        text = result.text;
+        break;
+      }
+
+      case '/job-description': {
+        const jobTitle = safeText(body.jobTitle, '').trim();
+        const area = safeText(body.area, '').trim();
+        const type = safeText(body.type, '').trim();
+        const location = safeText(body.location, '').trim();
+        const salary = safeText(body.salary, '').trim();
+        const rawCurrent = safeText(body.currentDescription, '').trim();
+        const plainDraft = rawCurrent.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+        if (!jobTitle && !plainDraft) {
+          sendJson(res, 400, {
+            error: 'MISSING_FIELDS',
+            message: 'Indique pelo menos o título da vaga ou alguns dizeres iniciais para gerar com IA.',
+          });
+          return true;
+        }
+
+        const vacancyDetails = [
+          jobTitle ? `- Título da Vaga / Cargo: ${jobTitle}` : '',
+          area ? `- Área / Sector: ${area}` : '',
+          type ? `- Tipo de Contrato: ${type}` : '',
+          location ? `- Localização: ${location}` : '',
+          salary ? `- Remuneração / Salário: ${salary}` : '',
+          plainDraft ? `- Dizeres / Notas já preenchidas pelo administrador: "${plainDraft}"` : '',
+        ].filter(Boolean).join('\n');
+
+        const system =
+          'Você é um especialista em Recursos Humanos e Recrutamento Corporativo da Monte Imobiliária em Moçambique.';
+        const prompt = `Gere uma descrição de vaga PROFISSIONAL e completa para a Monte Imobiliária com base nos dados e dizeres preenchidos abaixo:
+
+${vacancyDetails}
+
+REGRAS E FORMATAÇÃO OBRIGATÓRIA (HTML):
+- Respeite e incorpore todos os dados preenchidos acima (cargo, área, tipo de contrato, localização, remuneração) e quaisquer notas/dizeres fornecidos pelo administrador.
+- Use <h1> para o título principal da oportunidade.
+- Use <h2> para secções como "Sobre a Oportunidade", "Responsabilidades", "Qualificações e Requisitos" e "O que Oferecemos".
+- Use <ul> e <li> para listas de requisitos, responsabilidades e benefícios.
+- Use <b> para destacar palavras-chave importantes.
+- NÃO use caracteres markdown como # ou **. Use APENAS TAGS HTML puras.
+- Comece a resposta diretamente com o conteúdo em HTML.
+- Use Português de Moçambique claro e profissional.`;
+
+        const result = await executeStrict(prompt, system, options);
+        if (!result.ok) {
+          sendJson(res, result.status, { error: result.error, message: result.message });
+          return true;
+        }
+        text = result.text;
         break;
       }
 

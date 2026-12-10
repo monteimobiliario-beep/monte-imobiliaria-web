@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { MOCK_PLANS } from '../constants';
 import { db } from '../supabaseClient';
 import { StrategicPlan } from '../types';
-import { Target, Flag, CheckCircle2, TrendingUp, Plus, X, Save, Loader2, Trash2, Edit3 } from 'lucide-react';
+import { Target, Flag, CheckCircle2, Plus, X, Save, Loader2, Trash2, Edit3 } from 'lucide-react';
 
 const PlansView: React.FC = () => {
-  const [plans, setPlans] = useState<StrategicPlan[]>(MOCK_PLANS);
+  const [plans, setPlans] = useState<StrategicPlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -36,10 +35,10 @@ const PlansView: React.FC = () => {
           deadline: p.deadline || 'Dez 2026'
         })));
       } else {
-        setPlans(MOCK_PLANS);
+        setPlans([]);
       }
-    } catch (e) {
-      setPlans(MOCK_PLANS);
+    } catch {
+      setPlans([]);
     } finally {
       setLoading(false);
     }
@@ -145,6 +144,12 @@ const PlansView: React.FC = () => {
           <div className="py-16 flex justify-center">
             <Loader2 className="animate-spin text-market-blue" size={36} />
           </div>
+        ) : plans.length === 0 ? (
+          <div className="py-16 text-center space-y-3 border-2 border-dashed border-slate-100 rounded-3xl">
+            <Target className="mx-auto text-slate-300" size={36} />
+            <p className="text-sm font-bold text-market-navy">Nenhuma meta estratégica registada</p>
+            <p className="text-xs text-market-slate">Clique em "Definir Nova Meta" para criar o primeiro objetivo.</p>
+          </div>
         ) : (
           <div className="space-y-16 relative z-10">
             {plans.map((plan) => (
@@ -184,14 +189,14 @@ const PlansView: React.FC = () => {
 
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mt-8">
                   {[
-                    { label: 'Status', value: plan.progress >= 100 ? 'Concluído' : 'Em dia', icon: <CheckCircle2 size={14} className="text-market-accent" /> },
-                    { label: 'Prioridade', value: 'Crítica', icon: null },
-                    { label: 'Variação', value: '+4.2%', icon: <TrendingUp size={14} className="text-market-accent" /> },
-                    { label: 'Sincronização', value: 'Cloud Ativa', icon: null },
+                    { label: 'Status', value: plan.progress >= 100 ? 'Concluído' : 'Em andamento', icon: <CheckCircle2 size={14} className="text-market-accent" /> },
+                    { label: 'Indicador', value: plan.kpi, icon: null },
+                    { label: 'Responsável', value: plan.responsible, icon: null },
+                    { label: 'Prazo', value: plan.deadline, icon: null },
                   ].map((item, i) => (
                     <div key={i} className="p-4 bg-slate-50/50 rounded-2xl border border-slate-100 hover:bg-white hover:shadow-md transition-all">
                       <p className="text-[10px] text-market-slate font-bold uppercase tracking-widest mb-1">{item.label}</p>
-                      <p className="text-sm font-bold text-market-navy flex items-center gap-2">{item.icon}{item.value}</p>
+                      <p className="text-sm font-bold text-market-navy flex items-center gap-2 truncate">{item.icon}{item.value}</p>
                     </div>
                   ))}
                 </div>

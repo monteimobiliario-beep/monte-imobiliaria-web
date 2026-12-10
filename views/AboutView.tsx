@@ -1,8 +1,7 @@
 
-import React, { useState, useEffect } from 'react';
-import { Target, Users, Heart, History, Sparkles, ChevronLeft, ChevronRight, CheckCircle2, ShieldCheck, Briefcase, MapPin, TrendingUp } from 'lucide-react';
+import React from 'react';
+import { History, ChevronRight, TrendingUp } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { MOCK_PROJECTS } from '../constants';
 import { useBranding } from '../BrandingContext';
 import { useTranslation } from '../src/i18nContext';
 
@@ -10,18 +9,6 @@ const AboutView: React.FC = () => {
   const { t } = useTranslation();
   const { settings } = useBranding();
   const navigate = useNavigate();
-  const [currentProject, setCurrentProject] = useState(0);
-
-  // Auto-slide para o portfólio de projetos realizados
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentProject((prev) => (prev + 1) % MOCK_PROJECTS.length);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const nextProject = () => setCurrentProject((prev) => (prev + 1) % MOCK_PROJECTS.length);
-  const prevProject = () => setCurrentProject((prev) => (prev - 1 + MOCK_PROJECTS.length) % MOCK_PROJECTS.length);
 
   return (
     <div className="animate-in fade-in duration-1000 pb-24">
@@ -75,42 +62,6 @@ const AboutView: React.FC = () => {
 
           {/* Coluna de Imagem - Removida para layout mais leve */}
         </div>
-
-        {/* SLIDER DE SERVIÇOS REALIZADOS - Modern Experience */}
-        <section className="mb-24">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
-            <div>
-              <p className="text-market-blue font-bold text-xs uppercase tracking-widest mb-3">{t('about.portfolio.tag')}</p>
-              <h2 className="text-3xl md:text-5xl font-bold text-market-navy tracking-tight leading-tight">{t('about.portfolio.title')} <br/><span className="text-market-blue">{t('about.portfolio.subtitle')}</span></h2>
-            </div>
-            <div className="flex gap-4">
-               <button onClick={prevProject} className="p-4 rounded-xl border border-slate-200 hover:bg-market-blue hover:text-market-on-primary transition-all active:scale-95"><ChevronLeft size={24} /></button>
-               <button onClick={nextProject} className="p-4 rounded-xl border border-slate-200 hover:bg-market-blue hover:text-market-on-primary transition-all active:scale-95"><ChevronRight size={24} /></button>
-            </div>
-          </div>
-
-          <div className="relative group rounded-[2.5rem] overflow-hidden shadow-xl h-[400px] md:h-[600px] border border-slate-200">
-            {MOCK_PROJECTS.map((proj, idx) => (
-              <div 
-                key={proj.id}
-                className={`absolute inset-0 transition-all duration-1000 ease-in-out ${idx === currentProject ? 'opacity-100 scale-100' : 'opacity-0 scale-105'}`}
-              >
-                <img src={proj.image} className="w-full h-full object-cover" alt={proj.name} />
-                <div className="absolute inset-0 bg-gradient-to-t from-market-navy via-transparent to-transparent"></div>
-                
-                <div className="absolute bottom-12 left-8 right-8 flex flex-col md:flex-row md:items-end justify-between gap-8">
-                  <div className="max-w-2xl bg-white/10 backdrop-blur-md p-8 rounded-3xl border border-white/20 shadow-2xl">
-                    <div className="flex items-center gap-3 mb-4">
-                      <span className="px-3 py-1 bg-market-blue text-market-on-primary text-[10px] font-bold uppercase tracking-widest rounded-lg shadow-lg">{t('about.portfolio.delivered')}</span>
-                      <span className="flex items-center gap-2 text-[11px] font-bold text-white/80 uppercase tracking-widest"><MapPin size={14} className="text-market-blue" /> Beira, MZ</span>
-                    </div>
-                    <h3 className="text-2xl md:text-4xl font-bold text-white tracking-tight leading-tight">{proj.name}</h3>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
       </div>
 
       {/* Banner de Encerramento CTA - Modern Blue */}

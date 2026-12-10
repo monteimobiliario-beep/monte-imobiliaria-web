@@ -95,12 +95,14 @@ export interface Property {
 export interface Project {
   id: string;
   name: string;
+  description?: string;
   status: 'Planejado' | 'Em Andamento' | 'Concluído';
   budget: number;
   spent: number;
   deadline: string;
   team: string[];
   image?: string;
+  gallery?: string[];
 }
 
 export interface StrategicPlan {
@@ -229,7 +231,7 @@ export interface JobApplication {
   cv_url?: string;
   cover_letter_url?: string;
   message: string;
-  status: 'Pendente' | 'Aprovado' | 'Rejeitado';
+  status: 'Pendente' | 'Entrevista' | 'Aprovado' | 'Rejeitado';
   created_at: string;
 }
 

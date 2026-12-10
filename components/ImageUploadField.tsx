@@ -40,8 +40,13 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
     }
   };
 
+  React.useEffect(() => {
+    setError(null);
+  }, [value]);
+
   const handleUrlChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const rawUrl = e.target.value;
+    setError(null);
     onChange(rawUrl);
   };
 
@@ -108,8 +113,8 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
               src={formatImageUrl(value) || undefined} 
               alt="Preview" 
               className="w-full h-full object-cover"
-              onError={(e) => {
-                (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1594322436404-5a0526db4d13?q=80&w=1000&auto=format&fit=crop';
+              onError={() => {
+                setError('Não foi possível carregar a pré-visualização desta imagem. Verifique o link ou envie da galeria.');
               }}
             />
             <div className="absolute inset-0 bg-black/40 opacity-0 group-hover/preview:opacity-100 transition-opacity flex items-center justify-center gap-3">

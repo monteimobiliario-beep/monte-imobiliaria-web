@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { db } from '../supabaseClient';
 import { Property } from '../types';
-import { DEFAULT_FEATURED_PROPERTIES } from '../constants';
+import { formatImageUrl } from '../imageUtils';
 import { useBranding } from '../BrandingContext';
 import { useTranslation } from '../src/i18nContext';
 import { useNavigate } from 'react-router-dom';
@@ -52,7 +52,7 @@ const HomeView: React.FC = () => {
           console.warn("Aviso ao carregar destaques da nuvem:", msg);
         }
       }
-      const rawList = (data && data.length > 0) ? data : DEFAULT_FEATURED_PROPERTIES;
+      const rawList = (data && data.length > 0) ? data : [];
       const activeFeatured = rawList
         .map((p: any) => {
           let mc: any = {};
@@ -70,14 +70,14 @@ const HomeView: React.FC = () => {
         .slice(0, 4);
       setFeaturedProperties(activeFeatured);
     } catch {
-      setFeaturedProperties(DEFAULT_FEATURED_PROPERTIES.slice(0, 4));
+      setFeaturedProperties([]);
     } finally { 
       setLoading(false); 
     }
   }
 
   return (
-    <div className="selection:bg-market-blue/10 bg-market-bg">
+    <div className="selection:bg-market-blue/10 bg-market-bg overflow-x-clip">
       
       {/* 1. Fast, Direct Hero Section */}
       <section className="relative pt-32 pb-20 md:pt-40 md:pb-32 px-6 md:px-12 overflow-hidden bg-white">
@@ -192,7 +192,7 @@ const HomeView: React.FC = () => {
         <div className="max-w-[1400px] mx-auto">
           <div className="flex flex-col md:flex-row justify-between items-end mb-16 gap-6">
             <div className="space-y-4">
-              <motion.div initial={{ opacity: 0, x: -20 }} whileInView={{ opacity: 1, x: 0 }} className="flex items-center gap-4">
+              <motion.div initial={{ opacity: 0, x: -20 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true, amount: 0.1 }} className="flex items-center gap-4">
                 <div className="w-12 h-px bg-market-blue"></div>
                 <span className="text-market-blue font-bold text-[11px] uppercase tracking-[0.3em]">{t('home.featured.label')}</span>
               </motion.div>
@@ -231,15 +231,20 @@ const HomeView: React.FC = () => {
               {featuredProperties.map((property, idx) => (
                 <motion.div 
                   key={property.id} 
-                  initial={{ opacity: 0, y: 30 }}
+                  initial={{ opacity: 0, y: 20 }}
                   whileInView={{ opacity: 1, y: 0 }}
-                  transition={{ delay: idx * 0.1 }}
+                  viewport={{ once: true, amount: 0.1 }}
+                  transition={{ delay: idx * 0.08, duration: 0.4 }}
                   onClick={() => onViewProperty(property.id)} 
                   className="group cursor-pointer bg-white rounded-3xl overflow-hidden border border-slate-100 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_20px_40px_rgba(0,0,0,0.08)] transition-all duration-500 flex flex-col"
                 >
-                  <div className="relative h-60 overflow-hidden">
+                  <div className="relative h-60 overflow-hidden bg-slate-100 flex items-center justify-center">
                     <div className="absolute inset-0 bg-market-navy/10 group-hover:bg-transparent z-10 transition-colors duration-500"></div>
-                    <img src={property.image || undefined} className="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-1000 ease-out" alt={property.title} />
+                    {property.image ? (
+                      <img src={formatImageUrl(property.image)} className="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-1000 ease-out" alt={property.title} />
+                    ) : (
+                      <Building2 size={36} className="text-slate-300" />
+                    )}
                     
                     <div className="absolute top-4 left-4 flex flex-col gap-2 z-20">
                       <span className="bg-market-navy/90 backdrop-blur-md text-white px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-[0.2em] shadow-lg">

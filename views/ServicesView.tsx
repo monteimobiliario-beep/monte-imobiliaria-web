@@ -1,9 +1,8 @@
 
 import React, { useState, useEffect } from 'react';
-import { MOCK_PARTNERS, MOCK_PROJECTS } from '../constants';
 import * as LucideIcons from 'lucide-react';
-import { supabase } from '../supabaseClient';
-import { RealEstateService } from '../types';
+import { db } from '../supabaseClient';
+import { RealEstateService, Partner } from '../types';
 import { useTranslation } from '../src/i18nContext';
 
 interface ServiceDetail extends RealEstateService {
@@ -14,6 +13,7 @@ interface ServiceDetail extends RealEstateService {
 const ServicesView: React.FC = () => {
   const { t } = useTranslation();
   const [services, setServices] = useState<ServiceDetail[]>([]);
+  const [partners, setPartners] = useState<Partner[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedService, setSelectedService] = useState<ServiceDetail | null>(null);
 
@@ -24,68 +24,26 @@ const ServicesView: React.FC = () => {
   async function fetchServices() {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('services')
-        .select('*')
-        .order('title');
-      
-      if (!error && data && data.length > 0) {
-        setServices(data);
+      const [servicesRes, partnersRes] = await Promise.all([
+        db.catalog('real_estate_services').select('*').order('title'),
+        db.catalog('partners').select('*').order('name')
+      ]);
+
+      if (!servicesRes.error && servicesRes.data) {
+        setServices(servicesRes.data);
       } else {
-        // Fallback enriquecido com dados para o "Saber Mais"
-        setServices([
-          { 
-            id: '1', 
-            title: 'Manutenção Técnica', 
-            description: 'Equipa multidisciplinar para canalização, eletricidade e sistemas de climatização.', 
-            icon: 'Wrench',
-            longDescription: 'A Monte Imobiliária oferece um serviço de manutenção técnica 360º. Garantimos que a infraestrutura do seu imóvel ou unidade hoteleira opere com máxima eficiência, prevenindo falhas críticas e reduzindo custos operacionais a longo prazo.',
-            benefits: ['Atendimento de Emergência 24/7', 'Relatórios de Estado Técnico', 'Peças de Reposição Genuínas', 'Técnicos Certificados']
-          },
-          { 
-            id: '2', 
-            title: 'Consultoria Imobiliária', 
-            description: 'Avaliação de ativos, regularização documental e gestão de arrendamentos premium.', 
-            icon: 'Building2',
-            longDescription: 'Nossa consultoria vai além da venda. Analisamos o potencial de valorização, tratamos de toda a burocracia documental em Moçambique e garantimos que o seu investimento esteja juridicamente protegido.',
-            benefits: ['Avaliação Patrimonial Realista', 'Regularização na Conservatória', 'Gestão de Inquilinos de Elite', 'Estratégias de Saída de Investimento']
-          },
-          { 
-            id: '3', 
-            title: 'Gestão Hoteleira', 
-            description: 'Operação completa de Guest Houses e unidades hoteleiras com foco em rentabilidade.', 
-            icon: 'Hotel',
-            longDescription: 'Transformamos o seu imóvel numa unidade de alojamento de alta performance. Cuidamos desde o Check-in à gestão financeira, focando na experiência do cliente e no Retorno sobre Investimento (ROI).',
-            benefits: ['Gestão de Canais (Booking/Airbnb)', 'Padrão de Limpeza Hoteleiro', 'Controlo de Custos Operacionais', 'Marketing Digital Especializado']
-          },
-          { 
-            id: '4', 
-            title: 'Pintura & Acabamentos', 
-            description: 'Execução de pintura industrial e residencial com materiais de alta performance.', 
-            icon: 'Paintbrush',
-            longDescription: 'Utilizamos técnicas avançadas e tintas de alta resistência adaptadas ao clima da Beira. Seja para renovação estética ou proteção industrial, entregamos acabamentos impecáveis.',
-            benefits: ['Garantia de Durabilidade', 'Limpeza Pós-Obra Rigorosa', 'Consultoria de Cores e Estilos', 'Equipamento de Proteção Individual']
-          },
-          { 
-            id: '5', 
-            title: 'Gestão de Condomínios', 
-            description: 'Administração técnica e financeira de condomínios residenciais e comerciais.', 
-            icon: 'ShieldCheck',
-            longDescription: 'Paz de espírito para proprietários e moradores. Administramos as contas, gerimos os funcionários comuns e asseguramos que as regras do condomínio sejam cumpridas com transparência total.',
-            benefits: ['Transparência Financeira Mensal', 'Manutenção das Áreas Comuns', 'Segurança e Vigilância Ativa', 'Assembleias Organizadas']
-          },
-          { 
-            id: '6', 
-            title: 'Projetos de Engenharia', 
-            description: 'Supervisão de obras e elaboração de projetos técnicos de engenharia civil.', 
-            icon: 'Cpu',
-            longDescription: 'Suporte técnico de engenharia para novas construções ou reformas estruturais. Garantimos que cada etapa do projeto siga as normas moçambicanas de segurança e qualidade.',
-            benefits: ['Fiscalização de Obra', 'Cálculos Estruturais', 'Otimização de Materiais', 'Gestão de Cronogramas']
-          }
-        ]);
+        setServices([]);
+      }
+
+      if (!partnersRes.error && partnersRes.data) {
+        setPartners(partnersRes.data);
+      } else {
+        setPartners([]);
       }
     } catch (err: any) {
-      console.warn("Utilizando serviços locais de contingência:", err?.message || err);
+      console.warn("Aviso ao carregar serviços da nuvem:", err?.message || err);
+      setServices([]);
+      setPartners([]);
     } finally {
       setLoading(false);
     }
@@ -125,6 +83,16 @@ const ServicesView: React.FC = () => {
             <LucideIcons.Loader2 className="animate-spin text-market-blue" size={40} />
             <p className="text-slate-400 font-bold uppercase tracking-widest text-[11px]">{t('services.loading')}</p>
           </div>
+        ) : services.length === 0 ? (
+          <div className="bg-white rounded-3xl border border-dashed border-slate-200 p-16 text-center shadow-sm space-y-3">
+            <div className="w-16 h-16 bg-slate-50 text-market-blue rounded-2xl flex items-center justify-center mx-auto">
+              <LucideIcons.Briefcase size={30} />
+            </div>
+            <h3 className="text-xl font-bold text-market-navy">Nenhum serviço publicado</h3>
+            <p className="text-sm text-slate-500 max-w-md mx-auto">
+              Os serviços serão apresentados aqui assim que forem publicados pela administração.
+            </p>
+          </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {services.map((service) => {
@@ -152,66 +120,33 @@ const ServicesView: React.FC = () => {
         )}
       </section>
 
-      {/* Portfolio Section - Modern Dark */}
-      <section className="py-24 bg-market-navy text-white overflow-hidden relative">
-        <div className="max-w-7xl mx-auto px-6">
-           <div className="flex flex-col md:flex-row md:items-end justify-between gap-10 mb-16">
-              <div>
-                <p className="text-market-blue font-bold text-xs uppercase tracking-widest mb-4">{t('services.portfolio.tag')}</p>
-                <h2 className="text-4xl md:text-5xl font-bold tracking-tight">{t('services.portfolio.title')}</h2>
-                <p className="text-white/50 text-lg mt-4">{t('services.portfolio.desc')}</p>
-              </div>
-              <div className="flex gap-4">
-                 <button className="p-4 rounded-xl border border-white/10 hover:bg-white/10 transition-all"><LucideIcons.ChevronLeft size={24} /></button>
-                 <button className="p-4 rounded-xl border border-white/10 hover:bg-white/10 transition-all"><LucideIcons.ChevronRight size={24} /></button>
-              </div>
-           </div>
-
-           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              {MOCK_PROJECTS.map(proj => (
-                <div key={proj.id} className="group relative rounded-3xl overflow-hidden aspect-video bg-slate-900 border border-white/5">
-                  <img src={proj.image} referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover opacity-40 group-hover:opacity-70 transition-all duration-700 group-hover:scale-105" alt={proj.name} />
-                  <div className="absolute inset-0 bg-gradient-to-t from-market-navy via-transparent to-transparent"></div>
-                  <div className="absolute bottom-10 left-10 right-10">
-                    <div className="flex items-center gap-3 mb-4">
-                       <span className="px-4 py-1.5 bg-market-blue text-market-on-primary text-[10px] font-bold uppercase tracking-widest rounded-lg shadow-lg">{proj.status}</span>
-                       <span className="text-[11px] font-bold text-white/40 uppercase tracking-widest">Beira, MZ</span>
-                    </div>
-                    <h3 className="text-2xl font-bold mb-6 tracking-tight">{proj.name}</h3>
-                    <div className="flex items-center justify-between gap-8">
-                       <div className="flex-1 bg-white/5 h-2 rounded-full overflow-hidden">
-                          <div className="h-full bg-market-blue rounded-full w-[75%] shadow-[0_0_15px_rgba(0,82,255,0.4)]"></div>
-                       </div>
-                       <p className="text-[10px] font-bold text-white/30 uppercase tracking-widest shrink-0">{t('services.portfolio.delivery')}: {proj.deadline}</p>
-                    </div>
+      {/* Partners Section - Rendered strictly when authored partners exist */}
+      {partners.length > 0 && (
+        <section className="py-24 px-6 bg-slate-50">
+          <div className="max-w-7xl mx-auto">
+            <div className="text-center mb-16">
+              <h2 className="text-3xl md:text-5xl font-bold text-market-navy tracking-tight mb-4">{t('services.partners.title')}</h2>
+              <p className="text-market-slate text-lg">{t('services.partners.subtitle')}</p>
+            </div>
+            
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-8">
+              {partners.map(partner => (
+                <div key={partner.id} className="group flex flex-col items-center text-center p-10 bg-white rounded-3xl border border-slate-200 hover:shadow-lg transition-all">
+                  <div className="w-24 h-24 rounded-2xl overflow-hidden mb-8 grayscale group-hover:grayscale-0 transition-all duration-500 shadow-md bg-slate-100 flex items-center justify-center">
+                    {partner.logo ? (
+                      <img src={partner.logo} referrerPolicy="no-referrer" className="w-full h-full object-cover" alt={partner.name} />
+                    ) : (
+                      <LucideIcons.Building2 size={32} className="text-slate-400" />
+                    )}
                   </div>
+                  <h4 className="text-xl font-bold text-market-navy mb-3">{partner.name}</h4>
+                  <p className="text-xs text-market-slate font-semibold uppercase tracking-widest leading-relaxed px-4">{partner.description}</p>
                 </div>
               ))}
-           </div>
-        </div>
-      </section>
-
-      {/* Partners Section - Professional */}
-      <section className="py-24 px-6 bg-slate-50">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-5xl font-bold text-market-navy tracking-tight mb-4">{t('services.partners.title')}</h2>
-            <p className="text-market-slate text-lg">{t('services.partners.subtitle')}</p>
+            </div>
           </div>
-          
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-8">
-            {MOCK_PARTNERS.map(partner => (
-              <div key={partner.id} className="group flex flex-col items-center text-center p-10 bg-white rounded-3xl border border-slate-200 hover:shadow-lg transition-all">
-                <div className="w-24 h-24 rounded-2xl overflow-hidden mb-8 grayscale group-hover:grayscale-0 transition-all duration-500 shadow-md">
-                   <img src={partner.logo} referrerPolicy="no-referrer" className="w-full h-full object-cover" alt={partner.name} />
-                </div>
-                <h4 className="text-xl font-bold text-market-navy mb-3">{partner.name}</h4>
-                <p className="text-xs text-market-slate font-semibold uppercase tracking-widest leading-relaxed px-4">{partner.description}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* CTA Section - Dynamic Theme */}
       <section className="py-24 px-6 bg-market-blue text-market-on-primary relative overflow-hidden">

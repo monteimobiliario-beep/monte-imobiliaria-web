@@ -35,6 +35,7 @@ const HRView: React.FC = () => {
   const [editingVacId, setEditingVacId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [generatingAI, setGeneratingAI] = useState(false);
+  const [vacancyAiError, setVacancyAiError] = useState<string | null>(null);
   
   const [employeesViewMode, setEmployeesViewMode] = useState<'grid' | 'table'>('grid');
 
@@ -302,20 +303,26 @@ const HRView: React.FC = () => {
   };
 
   const handleGenerateAIDescription = async () => {
-    if (!vacancyForm.title) {
-       alert("Por favor, indique o título da vaga primeiro.");
-       return;
+    const plainDraft = (vacancyForm.description || '').replace(/<[^>]+>/g, '').trim();
+    if (!vacancyForm.title?.trim() && !plainDraft) {
+      setVacancyAiError('Indique pelo menos o título da vaga ou alguns dizeres iniciais para gerar com IA.');
+      return;
     }
+    setVacancyAiError(null);
     setGeneratingAI(true);
     try {
-      const result = await generateJobDescription(
-        vacancyForm.title || '', 
-        vacancyForm.area || 'Geral', 
-        vacancyForm.location || 'Maputo'
-      );
+      const result = await generateJobDescription({
+        jobTitle: vacancyForm.title || '',
+        area: vacancyForm.area || '',
+        type: vacancyForm.type || '',
+        location: vacancyForm.location || '',
+        salary: vacancyForm.salary || '',
+        currentDescription: vacancyForm.description || ''
+      });
       setVacancyForm(prev => ({ ...prev, description: result }));
-    } catch (error) {
+    } catch (error: any) {
       console.warn("Aviso ao gerar descrição com IA:", error);
+      setVacancyAiError(error?.message || 'Não foi possível gerar a descrição com IA neste momento.');
     } finally {
       setGeneratingAI(false);
     }
@@ -336,7 +343,7 @@ const HRView: React.FC = () => {
           department: formState.department,
           salary: Number(formState.salary),
           status: formState.status,
-          avatar: formState.avatar || `https://picsum.photos/seed/${formState.name}/100`,
+          avatar: formState.avatar || '',
           phone: formState.phone,
           join_date: formState.join_date,
           nuit: formState.nuit,
@@ -395,7 +402,7 @@ const HRView: React.FC = () => {
     });
   }, [applications, appSearch, appStatusFilter]);
 
-  const handleUpdateAppStatus = async (id: string, status: 'Aprovado' | 'Rejeitado' | 'Pendente') => {
+  const handleUpdateAppStatus = async (id: string, status: 'Aprovado' | 'Entrevista' | 'Rejeitado' | 'Pendente') => {
     setSaving(true);
     let attempts = 0;
     const maxAttempts = 2;
@@ -454,7 +461,7 @@ const HRView: React.FC = () => {
               </button>
            </div>
            <button 
-              onClick={() => { setEditingVacId(null); setVacancyForm(initialVacancyState); setShowVacancyModal(true); }} 
+              onClick={() => { setEditingVacId(null); setVacancyAiError(null); setVacancyForm(initialVacancyState); setShowVacancyModal(true); }} 
               className="market-button market-button-primary px-6 py-3.5 text-[10px] uppercase tracking-[0.2em] shadow-lg shadow-market-blue/20"
             >
                <Plus size={16} /> <span className="hidden lg:inline">{t('hr.publish_vacancy')}</span><span className="lg:hidden">{t('fin.sales')}</span>
@@ -498,7 +505,7 @@ const HRView: React.FC = () => {
                    </div>
                 </div>
                 <div className="flex gap-2 pt-2">
-                   <button onClick={() => { setVacancyForm(vac); setEditingVacId(vac.id); setShowVacancyModal(true); }} className="flex-1 py-3 bg-slate-50 text-market-navy rounded-xl text-[9px] font-bold uppercase tracking-widest hover:bg-market-blue hover:text-white transition-all border border-slate-100 flex items-center justify-center gap-2"><Edit3 size={14}/> {t('hr.edit')}</button>
+                   <button onClick={() => { setVacancyForm(vac); setVacancyAiError(null); setEditingVacId(vac.id); setShowVacancyModal(true); }} className="flex-1 py-3 bg-slate-50 text-market-navy rounded-xl text-[9px] font-bold uppercase tracking-widest hover:bg-market-blue hover:text-white transition-all border border-slate-100 flex items-center justify-center gap-2"><Edit3 size={14}/> {t('hr.edit')}</button>
                    <button onClick={() => handleDeleteVacancy(vac.id)} className="p-3 bg-rose-50 text-rose-500 rounded-xl hover:bg-rose-500 hover:text-white transition-all border border-rose-100"><Trash2 size={16}/></button>
                 </div>
               </div>
@@ -590,11 +597,17 @@ const HRView: React.FC = () => {
                       
                       <div className="p-6 pb-2 flex-1 flex flex-col items-center text-center">
                         <div className="relative mb-4 group-hover:scale-105 transition-all duration-300">
-                           <img 
-                             src={formatImageUrl(emp.avatar) || undefined} 
-                             className="w-20 h-20 rounded-3xl object-cover shadow-lg ring-4 ring-white group-hover:ring-offset-2 transition-all" 
-                             alt={emp.name} 
-                           />
+                           {emp.avatar ? (
+                             <img 
+                               src={formatImageUrl(emp.avatar)} 
+                               className="w-20 h-20 rounded-3xl object-cover shadow-lg ring-4 ring-white group-hover:ring-offset-2 transition-all" 
+                               alt={emp.name} 
+                             />
+                           ) : (
+                             <div className="w-20 h-20 rounded-3xl bg-market-blue/10 text-market-blue flex items-center justify-center text-2xl font-black shadow-lg ring-4 ring-white">
+                               {(emp.name || 'C').charAt(0).toUpperCase()}
+                             </div>
+                           )}
                            <span className={`absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full ring-2 ring-white ${emp.status === t('hr.active') ? 'bg-emerald-500' : emp.status === 'Férias' ? 'bg-sky-500' : 'bg-amber-500'} animate-pulse`} />
                         </div>
 
@@ -688,7 +701,13 @@ const HRView: React.FC = () => {
                         >
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-4">
-                              <img src={formatImageUrl(emp.avatar) || undefined} className="w-11 h-11 rounded-xl object-cover shadow-sm group-hover:scale-105 transition-all" alt="" />
+                              {emp.avatar ? (
+                                <img src={formatImageUrl(emp.avatar)} className="w-11 h-11 rounded-xl object-cover shadow-sm group-hover:scale-105 transition-all" alt={emp.name} />
+                              ) : (
+                                <div className="w-11 h-11 rounded-xl bg-market-blue/10 text-market-blue flex items-center justify-center font-black text-sm shadow-sm">
+                                  {(emp.name || 'C').charAt(0).toUpperCase()}
+                                </div>
+                              )}
                               <div>
                                 <p className="text-[12px] font-black text-market-navy uppercase tracking-tight mb-0.5 group-hover:text-market-blue transition-colors">{emp.name}</p>
                                 <p className="text-[10px] text-slate-400 font-medium">{emp.email}</p>
@@ -741,7 +760,7 @@ const HRView: React.FC = () => {
         </motion.div>
       ) : (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
              <div className="market-card p-6 flex items-center gap-4">
                 <div className="w-12 h-12 bg-market-blue/10 text-market-blue rounded-2xl flex items-center justify-center"><Briefcase size={20}/></div>
                 <div>
@@ -754,6 +773,13 @@ const HRView: React.FC = () => {
                 <div>
                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{t('hr.pending')}</p>
                    <p className="text-2xl font-black text-market-navy">{applications.filter(a => a.status === 'Pendente').length}</p>
+                </div>
+             </div>
+             <div className="market-card p-6 flex items-center gap-4">
+                <div className="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center"><Calendar size={20}/></div>
+                <div>
+                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Para Entrevista</p>
+                   <p className="text-2xl font-black text-market-navy">{applications.filter(a => a.status === 'Entrevista').length}</p>
                 </div>
              </div>
              <div className="market-card p-6 flex items-center gap-4">
@@ -780,6 +806,7 @@ const HRView: React.FC = () => {
                <select value={appStatusFilter} onChange={e => setAppStatusFilter(e.target.value)} className="bg-transparent font-black text-[10px] uppercase text-market-navy outline-none cursor-pointer w-full tracking-widest">
                   <option value={t('fin.all')}>{t('hr.all_statuses')}</option>
                   <option value="Pendente">{t('hr.pending')}</option>
+                  <option value="Entrevista">Para Entrevista</option>
                   <option value="Aprovado">{t('hr.approved')}</option>
                   <option value="Rejeitado">Rejeitado</option>
                </select>
@@ -804,6 +831,7 @@ const HRView: React.FC = () => {
                            <td className="px-6 py-5">
                               <p className="text-[11px] font-black text-market-navy uppercase leading-none mb-1">{app.applicant_name}</p>
                               <p className="text-[9px] text-market-slate font-bold tracking-tight">{app.applicant_email}</p>
+                              {app.applicant_phone && <p className="text-[9px] text-slate-400 font-bold mt-0.5">{app.applicant_phone}</p>}
                            </td>
                            <td className="px-6 py-5">
                               <p className="text-[10px] font-black text-market-blue uppercase tracking-tight leading-none mb-1">{app.job_title}</p>
@@ -826,20 +854,30 @@ const HRView: React.FC = () => {
                               </div>
                            </td>
                            <td className="px-6 py-5">
-                              <span className={`px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest ${app.status === 'Pendente' ? 'bg-amber-50 text-amber-600' : app.status === 'Aprovado' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
-                                 {app.status === 'Aprovado' ? t('hr.approved') : app.status === 'Pendente' ? t('hr.pending') : app.status}
+                              <span className={`px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest ${
+                                app.status === 'Pendente' ? 'bg-amber-50 text-amber-600'
+                                : app.status === 'Entrevista' ? 'bg-market-blue/10 text-market-blue'
+                                : app.status === 'Aprovado' ? 'bg-emerald-50 text-emerald-600'
+                                : 'bg-rose-50 text-rose-600'
+                              }`}>
+                                 {app.status === 'Aprovado' ? t('hr.approved') : app.status === 'Pendente' ? t('hr.pending') : app.status === 'Entrevista' ? 'Para Entrevista' : app.status}
                               </span>
                            </td>
                            <td className="px-6 py-5 text-right space-x-2">
-                              {app.status === 'Pendente' && (
-                                <div className="flex justify-end gap-2">
-                                   <button onClick={() => handleUpdateAppStatus(app.id, 'Aprovado')} className="p-2 bg-emerald-50 text-emerald-600 rounded-xl hover:bg-emerald-600 hover:text-white transition-all shadow-sm border border-emerald-100"><CheckCircle2 size={14}/></button>
-                                   <button onClick={() => handleUpdateAppStatus(app.id, 'Rejeitado')} className="p-2 bg-rose-50 text-rose-600 rounded-xl hover:bg-rose-600 hover:text-white transition-all shadow-sm border border-rose-100"><X size={14}/></button>
-                                </div>
-                              )}
-                              {app.status !== 'Pendente' && (
-                                <button onClick={() => handleUpdateAppStatus(app.id, 'Pendente')} className="text-[8px] font-black text-slate-300 hover:text-market-blue uppercase tracking-widest">{t('hr.revert')}</button>
-                              )}
+                              <div className="flex justify-end gap-2">
+                                 {app.status !== 'Entrevista' && (
+                                   <button title="Convocar para Entrevista" onClick={() => handleUpdateAppStatus(app.id, 'Entrevista')} className="p-2 bg-market-blue/10 text-market-blue rounded-xl hover:bg-market-blue hover:text-white transition-all shadow-sm border border-market-blue/20"><Calendar size={14}/></button>
+                                 )}
+                                 {app.status !== 'Aprovado' && (
+                                   <button title="Aprovar" onClick={() => handleUpdateAppStatus(app.id, 'Aprovado')} className="p-2 bg-emerald-50 text-emerald-600 rounded-xl hover:bg-emerald-600 hover:text-white transition-all shadow-sm border border-emerald-100"><CheckCircle2 size={14}/></button>
+                                 )}
+                                 {app.status !== 'Rejeitado' && (
+                                   <button title="Rejeitar" onClick={() => handleUpdateAppStatus(app.id, 'Rejeitado')} className="p-2 bg-rose-50 text-rose-600 rounded-xl hover:bg-rose-600 hover:text-white transition-all shadow-sm border border-rose-100"><X size={14}/></button>
+                                 )}
+                                 {app.status !== 'Pendente' && (
+                                   <button onClick={() => handleUpdateAppStatus(app.id, 'Pendente')} className="text-[8px] font-black text-slate-400 hover:text-market-blue uppercase tracking-widest px-2">{t('hr.revert')}</button>
+                                 )}
+                              </div>
                            </td>
                         </tr>
                      ))}
@@ -928,23 +966,32 @@ const HRView: React.FC = () => {
                         type="button"
                         onClick={handleGenerateAIDescription}
                         disabled={generatingAI}
-                        className="flex items-center gap-1.5 px-3 py-1 bg-market-blue/5 text-market-blue rounded-lg text-[8px] font-black uppercase tracking-widest hover:bg-market-blue hover:text-white transition-all disabled:opacity-50"
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 bg-market-blue/10 text-market-blue rounded-lg text-[10px] font-black uppercase tracking-wider hover:bg-market-blue hover:text-white transition-all disabled:opacity-50"
                       >
-                        {generatingAI ? <Loader2 size={10} className="animate-spin" /> : <Sparkles size={10} />}
+                        {generatingAI ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
                         {generatingAI ? 'A gerar...' : t('hr.generate_ai')}
                       </button>
                     </div>
                   </div>
+                  {vacancyAiError && (
+                    <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                      <AlertTriangle size={15} className="shrink-0" />
+                      <span>{vacancyAiError}</span>
+                    </div>
+                  )}
                   <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-inner focus-within:ring-4 focus-within:ring-market-blue/10 transition-all">
                     <ReactQuill 
                       theme="snow"
                       value={vacancyForm.description || ''}
                       onChange={(content) => setVacancyForm(prev => ({ ...prev, description: content }))}
                       modules={quillModules}
-                      placeholder="O que se espera deste talento? Use a IA para ajudar nos detalhes e edite com as ferramentas acima..."
+                      placeholder="Escreva tópicos ou o que procura neste talento e clique em «Gerar com IA» para redigir com base nos dados da vaga..."
                       className="bg-white min-h-[300px]"
                     />
                   </div>
+                  <p className="text-[11px] text-slate-400 ml-1">
+                    A IA considera o título, área, contrato, localização, salário e os dizeres já escritos acima.
+                  </p>
                 </div>
               </form>
             </div>
@@ -1086,7 +1133,13 @@ const HRView: React.FC = () => {
                <div className={`absolute top-0 inset-x-0 h-2 bg-gradient-to-r ${getDeptColorClasses(viewingEmp.department).bg}`} />
 
                <div className="relative mb-6 mt-4 group">
-                  <img src={formatImageUrl(viewingEmp.avatar) || undefined} className="w-28 h-28 rounded-[2.5rem] object-cover shadow-xl ring-4 ring-white group-hover:scale-105 transition-all duration-300" alt={viewingEmp.name} />
+                  {viewingEmp.avatar ? (
+                    <img src={formatImageUrl(viewingEmp.avatar)} className="w-28 h-28 rounded-[2.5rem] object-cover shadow-xl ring-4 ring-white group-hover:scale-105 transition-all duration-300" alt={viewingEmp.name} />
+                  ) : (
+                    <div className="w-28 h-28 rounded-[2.5rem] bg-market-blue/10 text-market-blue flex items-center justify-center text-4xl font-black shadow-xl ring-4 ring-white">
+                      {(viewingEmp.name || 'C').charAt(0).toUpperCase()}
+                    </div>
+                  )}
                   <div className={`absolute -bottom-2 right-1 px-3.5 py-1 rounded-full text-[8.5px] font-black uppercase text-white shadow-md tracking-wider flex items-center gap-1 bg-gradient-to-r ${getDeptColorClasses(viewingEmp.department).bg}`}>
                      {viewingEmp.status}
                   </div>

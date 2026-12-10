@@ -2,9 +2,9 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Filter, MapPin, Building2, Ruler, BedDouble, Bath, Search, Star, Maximize2, ChevronDown, CheckCircle2, ArrowRight, Loader2 } from 'lucide-react';
-import { supabase, db } from '../supabaseClient';
-import { Property, PropertyCategory } from '../types';
-import { DEFAULT_PROPERTIES } from '../constants';
+import { db } from '../supabaseClient';
+import { Property } from '../types';
+import { formatImageUrl } from '../imageUtils';
 import { useBranding } from '../BrandingContext';
 import { useTranslation } from '../src/i18nContext';
 
@@ -41,8 +41,12 @@ const PropertyListView: React.FC<PropertyListViewProps> = () => {
     const queryParams = new URLSearchParams(search);
     const qSearch = queryParams.get('search') || '';
     const qCity = queryParams.get('city') || '';
+    const qDeal = queryParams.get('deal') || '';
+    const qCategory = queryParams.get('category') || '';
     if (qSearch) setSearchTerm(qSearch);
     if (qCity) setCityFilter(qCity);
+    if (qDeal) setDealTypeFilter(qDeal);
+    if (qCategory) setCategoryFilter(qCategory);
   }, [search]);
 
   useEffect(() => {
@@ -63,7 +67,7 @@ const PropertyListView: React.FC<PropertyListViewProps> = () => {
           console.warn("Aviso ao carregar catálogo da nuvem:", msg);
         }
       }
-      const rawList = (data && data.length > 0) ? data : DEFAULT_PROPERTIES;
+      const rawList = (data && data.length > 0) ? data : [];
       setProperties(rawList.map((p: any) => {
         let mc: any = {};
         try {
@@ -77,7 +81,7 @@ const PropertyListView: React.FC<PropertyListViewProps> = () => {
         };
       }));
     } catch {
-      setProperties(DEFAULT_PROPERTIES);
+      setProperties([]);
     } finally {
       setLoading(false);
     }
@@ -247,8 +251,12 @@ const PropertyListView: React.FC<PropertyListViewProps> = () => {
                     onClick={() => onViewProperty(property.id)}
                     className="group cursor-pointer bg-white border border-slate-100 rounded-2xl overflow-hidden hover:shadow-xl transition-all duration-300"
                   >
-                    <div className="relative h-48 overflow-hidden">
-                      <img loading="lazy" src={property.image || undefined} alt={property.title} referrerPolicy="no-referrer" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
+                    <div className="relative h-48 overflow-hidden bg-slate-100 flex items-center justify-center">
+                      {property.image ? (
+                        <img loading="lazy" src={formatImageUrl(property.image)} alt={property.title} referrerPolicy="no-referrer" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
+                      ) : (
+                        <Building2 size={32} className="text-slate-300" />
+                      )}
                       <div className="absolute top-3 left-3 flex flex-col gap-1.5 z-10">
                         <span className="bg-market-navy/90 backdrop-blur-sm text-white text-[8px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-md w-fit">
                           {property.deal_type}
@@ -314,13 +322,6 @@ const PropertyListView: React.FC<PropertyListViewProps> = () => {
                  <button onClick={() => {setDealTypeFilter(t('props.filter.todos')); setCategoryFilter(t('props.filter.all'));}} className="px-12 py-5 bg-market-navy text-white rounded-full font-display font-bold text-[10px] uppercase tracking-widest hover:bg-market-blue transition-all shadow-2xl">{t('props.empty.button')}</button>
               </motion.div>
             )}
-            
-            {/* Pagination Placeholder High Density */}
-            <div className="flex items-center justify-center gap-2 py-12">
-               {[1, 2, 3].map(i => (
-                 <div key={i} className={`h-1.5 rounded-full transition-all ${i === 1 ? 'w-8 bg-market-blue' : 'w-4 bg-slate-100 hover:bg-market-navy cursor-pointer'}`}></div>
-               ))}
-            </div>
           </div>
         </div>
       </div>

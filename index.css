@@ -71,6 +71,10 @@
 }
 
 @layer base {
+  html, body {
+    overflow-x: clip;
+    overscroll-behavior-y: none;
+  }
   body {
     @apply antialiased text-market-navy bg-market-bg selection:bg-market-blue/10 selection:text-market-blue font-sans;
   }

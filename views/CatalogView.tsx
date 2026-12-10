@@ -2,14 +2,14 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Plus, Search, Edit3, Trash2, X, Check, Camera, 
-  Loader2, Building2, MapPin, Star,
+  Loader2, Building2, MapPin, Star, Sparkles,
   CheckCircle2, AlertCircle, Image as ImageIcon
 } from 'lucide-react';
 import { supabase, db } from '../supabaseClient';
 import { Property } from '../types';
-import { DEFAULT_PROPERTIES } from '../constants';
 import { ImageUploadField } from '../components/ImageUploadField';
 import { formatImageUrl } from '../imageUtils';
+import { generatePropertyDescription } from '../geminiService';
 
 const CatalogView: React.FC = () => {
   const [properties, setProperties] = useState<Property[]>([]);
@@ -19,8 +19,6 @@ const CatalogView: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [schemaNeedsSetup, setSchemaNeedsSetup] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  const defaultPlaceholder = 'https://images.unsplash.com/photo-1564013799919-ab600027ffc6?auto=format&fit=crop&q=80&w=800';
 
   const [newProp, setNewProp] = useState<Partial<Property>>({
     title: '', 
@@ -34,6 +32,8 @@ const CatalogView: React.FC = () => {
     description: '', 
     image: '',
     gallery: [],
+    amenities: [],
+    nearby: [],
     featured: false,
     status: 'Disponível',
     is_active: true,
@@ -42,6 +42,49 @@ const CatalogView: React.FC = () => {
   });
 
   const [galleryInput, setGalleryInput] = useState('');
+  const [amenityInput, setAmenityInput] = useState('');
+  const [nearbyLabel, setNearbyLabel] = useState('');
+  const [nearbyDistance, setNearbyDistance] = useState('');
+  const [generatingAI, setGeneratingAI] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  const handleGenerateAIDescription = async () => {
+    const hasSeedContent =
+      Boolean(newProp.title?.trim()) ||
+      Boolean(newProp.location?.trim()) ||
+      Boolean(newProp.description?.trim());
+
+    if (!hasSeedContent) {
+      setAiError('Preencha pelo menos o título, localização ou alguns dizeres iniciais para a IA redigir a descrição.');
+      return;
+    }
+
+    setAiError(null);
+    setGeneratingAI(true);
+    try {
+      const generated = await generatePropertyDescription({
+        title: newProp.title,
+        type: newProp.type,
+        dealType: newProp.deal_type,
+        price: newProp.price,
+        oldPrice: newProp.old_price,
+        isPromo: newProp.is_promo,
+        area: newProp.area,
+        location: newProp.location,
+        bedrooms: newProp.bedrooms,
+        bathrooms: newProp.bathrooms,
+        status: newProp.status,
+        amenities: newProp.amenities,
+        nearby: newProp.nearby,
+        currentDescription: newProp.description,
+      });
+      setNewProp(prev => ({ ...prev, description: generated }));
+    } catch (err: any) {
+      setAiError(err?.message || 'Não foi possível gerar a descrição com IA neste momento.');
+    } finally {
+      setGeneratingAI(false);
+    }
+  };
 
   useEffect(() => {
     fetchData();
@@ -61,22 +104,29 @@ const CatalogView: React.FC = () => {
       } else {
         setSchemaNeedsSetup(false);
       }
-      const rawList = (data && data.length > 0) ? data : DEFAULT_PROPERTIES;
+      const rawList = (data && data.length > 0) ? data : [];
       setProperties(rawList.map(p => {
         let mc: any = {};
         try {
           mc = p.map_coords ? (typeof p.map_coords === 'string' ? JSON.parse(p.map_coords) : p.map_coords) : {};
         } catch(e) {}
+        const parseArr = (val: any) => {
+          if (Array.isArray(val)) return val;
+          if (typeof val === 'string') { try { const parsed = JSON.parse(val); return Array.isArray(parsed) ? parsed : []; } catch { return []; } }
+          return [];
+        };
         return {
           ...p,
-          gallery: Array.isArray(p.gallery) ? p.gallery : (typeof p.gallery === 'string' ? JSON.parse(p.gallery) : []),
+          gallery: parseArr(p.gallery),
+          amenities: parseArr(p.amenities),
+          nearby: parseArr(p.nearby),
           is_active: p.is_active !== undefined && p.is_active !== null ? p.is_active : (mc.is_active !== undefined ? mc.is_active : true),
           is_promo: p.is_promo !== undefined && p.is_promo !== null ? !!p.is_promo : (mc.is_promo !== undefined ? !!mc.is_promo : false),
           old_price: p.old_price !== undefined && p.old_price !== null ? Number(p.old_price) : (mc.old_price !== undefined && mc.old_price !== null ? Number(mc.old_price) : undefined)
         };
       }));
     } catch {
-      setProperties(DEFAULT_PROPERTIES);
+      setProperties([]);
     } finally {
       setLoading(false);
     }
@@ -113,6 +163,42 @@ const CatalogView: React.FC = () => {
     }));
   };
 
+  const handleAddAmenity = () => {
+    const val = amenityInput.trim();
+    if (!val) return;
+    setNewProp(prev => ({
+      ...prev,
+      amenities: [...(prev.amenities || []), val]
+    }));
+    setAmenityInput('');
+  };
+
+  const handleRemoveAmenity = (index: number) => {
+    setNewProp(prev => ({
+      ...prev,
+      amenities: (prev.amenities || []).filter((_, i) => i !== index)
+    }));
+  };
+
+  const handleAddNearby = () => {
+    const label = nearbyLabel.trim();
+    const distance = nearbyDistance.trim();
+    if (!label || !distance) return;
+    setNewProp(prev => ({
+      ...prev,
+      nearby: [...(prev.nearby || []), { label, distance }]
+    }));
+    setNearbyLabel('');
+    setNearbyDistance('');
+  };
+
+  const handleRemoveNearby = (index: number) => {
+    setNewProp(prev => ({
+      ...prev,
+      nearby: (prev.nearby || []).filter((_, i) => i !== index)
+    }));
+  };
+
   const handleSaveProperty = async (e: React.FormEvent) => {
     e.preventDefault();
     setMessage(null);
@@ -136,8 +222,10 @@ const CatalogView: React.FC = () => {
           bedrooms: Number(newProp.bedrooms) || 0,
           bathrooms: Number(newProp.bathrooms) || 0,
           description: newProp.description || '',
-          image: newProp.image?.trim() || defaultPlaceholder,
+          image: newProp.image?.trim() || '',
           gallery: Array.isArray(newProp.gallery) ? newProp.gallery : [],
+          amenities: Array.isArray(newProp.amenities) ? newProp.amenities : [],
+          nearby: Array.isArray(newProp.nearby) ? newProp.nearby : [],
           featured: !!newProp.featured,
           status: newProp.status || 'Disponível',
           video_url: newProp.video_url?.trim() || null,
@@ -174,6 +262,12 @@ const CatalogView: React.FC = () => {
             }
             if (errMsg.includes('video_url')) {
               delete sanitizedPayload.video_url;
+            }
+            if (errMsg.includes('amenities')) {
+              delete sanitizedPayload.amenities;
+            }
+            if (errMsg.includes('nearby')) {
+              delete sanitizedPayload.nearby;
             }
 
             // Retry on catalog schema with sanitized payload
@@ -273,7 +367,12 @@ const CatalogView: React.FC = () => {
           onClick={() => { 
             setShowModal(true); 
             setEditingItem(null); 
-            setNewProp({title:'', type:'Casa', deal_type:'Venda', price:0, location:'', bedrooms:1, bathrooms:1, area:0, description:'', image:'', gallery: [], featured: false, status: 'Disponível', video_url: ''}); 
+            setAiError(null);
+            setGalleryInput('');
+            setAmenityInput('');
+            setNearbyLabel('');
+            setNearbyDistance('');
+            setNewProp({title:'', type:'Casa', deal_type:'Venda', price:0, location:'', bedrooms:1, bathrooms:1, area:0, description:'', image:'', gallery: [], amenities: [], nearby: [], featured: false, status: 'Disponível', video_url: '', is_active: true, is_promo: false, old_price: undefined}); 
           }} 
           className="market-button market-button-primary px-6 py-3 text-[10px] uppercase tracking-widest flex items-center gap-2"
         >
@@ -312,16 +411,23 @@ const CatalogView: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">
           {properties.map(prop => (
             <div key={prop.id} className={`group market-card overflow-hidden transition-all hover:shadow-xl relative border border-slate-100 bg-white ${prop.is_active === false ? 'opacity-60 bg-slate-50' : ''}`}>
-              <div className="h-40 relative overflow-hidden">
-                <img 
-                  src={formatImageUrl(prop.image || defaultPlaceholder)} 
-                  className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" 
-                  alt={prop.title} 
-                  referrerPolicy="no-referrer" 
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = defaultPlaceholder;
-                  }}
-                />
+              <div className="h-40 relative overflow-hidden bg-slate-100 flex items-center justify-center">
+                {prop.image ? (
+                  <img 
+                    src={formatImageUrl(prop.image)} 
+                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" 
+                    alt={prop.title} 
+                    referrerPolicy="no-referrer" 
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                  />
+                ) : (
+                  <div className="flex flex-col items-center gap-1 text-slate-300">
+                    <ImageIcon size={28} />
+                    <span className="text-[9px] font-bold uppercase tracking-widest">Sem Foto</span>
+                  </div>
+                )}
                 <div className="absolute top-3 left-3 flex flex-col gap-1.5 z-10">
                   <div className="bg-market-navy/90 backdrop-blur-md px-2.5 py-1 rounded text-[8px] font-bold uppercase text-white shadow-sm w-fit">
                     {prop.deal_type}
@@ -369,7 +475,7 @@ const CatalogView: React.FC = () => {
                      <span>{prop.area}m²</span>
                    </div>
                    <div className="flex items-center gap-1.5">
-                     <button onClick={() => { setEditingItem(prop); setNewProp(prop); setShowModal(true); }} className="p-1.5 bg-slate-50 text-slate-400 hover:text-market-blue hover:bg-market-blue/5 rounded-lg transition-all border border-slate-100"><Edit3 size={12} /></button>
+                     <button onClick={() => { setEditingItem(prop); setNewProp(prop); setAiError(null); setGalleryInput(''); setAmenityInput(''); setNearbyLabel(''); setNearbyDistance(''); setShowModal(true); }} className="p-1.5 bg-slate-50 text-slate-400 hover:text-market-blue hover:bg-market-blue/5 rounded-lg transition-all border border-slate-100"><Edit3 size={12} /></button>
                      <button onClick={() => handleDeleteProp(prop.id)} className="p-1.5 bg-slate-50 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all border border-slate-100"><Trash2 size={12} /></button>
                    </div>
                 </div>
@@ -486,9 +592,111 @@ const CatalogView: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="md:col-span-3 space-y-1.5">
-                  <label className="text-[10px] font-bold text-market-slate uppercase tracking-widest ml-1">Descrição do Ativo</label>
-                  <textarea value={newProp.description} onChange={e => setNewProp({...newProp, description: e.target.value})} className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-6 font-medium text-sm outline-none focus:ring-2 focus:ring-market-blue/20 focus:border-market-blue transition-all h-32 resize-none" placeholder="Narritiva comercial do imóvel..." />
+                <div className="md:col-span-3 space-y-4">
+                  <label className="text-[10px] font-bold text-market-navy uppercase tracking-widest ml-1">Atributos & Comodidades (Opcional — apenas o que desejar exibir)</label>
+                  <div className="bg-slate-50/50 p-4 rounded-2xl border border-slate-100 space-y-3">
+                    <div className="flex gap-3">
+                      <input
+                        value={amenityInput}
+                        onChange={e => setAmenityInput(e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleAddAmenity(); } }}
+                        className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm font-medium outline-none focus:ring-2 focus:ring-market-blue/20 focus:border-market-blue"
+                        placeholder="Ex: Piscina, Segurança 24h, Garagem..."
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddAmenity}
+                        disabled={!amenityInput.trim()}
+                        className="px-6 bg-market-navy text-white rounded-xl font-bold text-[10px] uppercase tracking-widest hover:bg-market-blue disabled:opacity-50"
+                      >
+                        Adicionar
+                      </button>
+                    </div>
+                    {newProp.amenities && newProp.amenities.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {newProp.amenities.map((item, idx) => (
+                          <span key={idx} className="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-market-navy">
+                            {item}
+                            <button type="button" onClick={() => handleRemoveAmenity(idx)} className="text-slate-400 hover:text-rose-500">
+                              <X size={12} />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="md:col-span-3 space-y-4">
+                  <label className="text-[10px] font-bold text-market-navy uppercase tracking-widest ml-1">Proximidades & Pontos de Interesse (Opcional)</label>
+                  <div className="bg-slate-50/50 p-4 rounded-2xl border border-slate-100 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <input
+                        value={nearbyLabel}
+                        onChange={e => setNearbyLabel(e.target.value)}
+                        className="bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm font-medium outline-none focus:ring-2 focus:ring-market-blue/20 focus:border-market-blue"
+                        placeholder="Local (Ex: Escola Internacional)"
+                      />
+                      <input
+                        value={nearbyDistance}
+                        onChange={e => setNearbyDistance(e.target.value)}
+                        className="bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm font-medium outline-none focus:ring-2 focus:ring-market-blue/20 focus:border-market-blue"
+                        placeholder="Distância (Ex: 5 min)"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddNearby}
+                        disabled={!nearbyLabel.trim() || !nearbyDistance.trim()}
+                        className="px-6 py-3 bg-market-navy text-white rounded-xl font-bold text-[10px] uppercase tracking-widest hover:bg-market-blue disabled:opacity-50"
+                      >
+                        Adicionar Ponto
+                      </button>
+                    </div>
+                    {newProp.nearby && newProp.nearby.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {newProp.nearby.map((site, idx) => (
+                          <span key={idx} className="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-market-navy">
+                            {site.label} ({site.distance})
+                            <button type="button" onClick={() => handleRemoveNearby(idx)} className="text-slate-400 hover:text-rose-500">
+                              <X size={12} />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="md:col-span-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <label className="text-[10px] font-bold text-market-slate uppercase tracking-widest">
+                      Descrição do Ativo
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleGenerateAIDescription}
+                      disabled={generatingAI}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-market-blue/10 text-market-blue rounded-xl text-[10px] font-black uppercase tracking-wider hover:bg-market-blue hover:text-white transition-all disabled:opacity-50"
+                    >
+                      {generatingAI ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                      {generatingAI ? 'A redigir com IA...' : 'Gerar Descrição com IA'}
+                    </button>
+                  </div>
+                  {aiError && (
+                    <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                      <AlertCircle size={15} className="shrink-0" />
+                      <span>{aiError}</span>
+                    </div>
+                  )}
+                  <textarea
+                    value={newProp.description}
+                    onChange={e => setNewProp({...newProp, description: e.target.value})}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-5 font-medium text-sm leading-relaxed outline-none focus:ring-2 focus:ring-market-blue/20 focus:border-market-blue transition-all h-36 resize-y"
+                    placeholder="Escreva a descrição ou notas rápidas (ex: vista mar, acabamentos modernos...) e clique em «Gerar Descrição com IA» para transformar em texto comercial completo..."
+                  />
+                  <p className="text-[11px] text-slate-400 ml-1">
+                    A Inteligência Artificial utiliza o título, localização, quartos, comodidades, proximidades e quaisquer dizeres preenchidos acima.
+                  </p>
                 </div>
 
                 {/* Painel de Visibilidade e Promoção */}

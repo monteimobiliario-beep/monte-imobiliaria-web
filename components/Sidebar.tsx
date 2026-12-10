@@ -150,7 +150,13 @@ const Sidebar: React.FC<SidebarProps> = ({ user, isOpen, toggleSidebar }) => {
                </div>
                <div className="flex items-center gap-2">
                   <div className="relative group/avatar">
-                     <img src={user.avatar || null} className="w-6 h-6 rounded-lg object-cover ring-2 ring-white/5 transition-transform duration-500 group-hover/avatar:scale-105" alt="User" />
+                     {user.avatar ? (
+                       <img src={user.avatar} className="w-6 h-6 rounded-lg object-cover ring-2 ring-white/5 transition-transform duration-500 group-hover/avatar:scale-105" alt="User" />
+                     ) : (
+                       <div className="w-6 h-6 rounded-lg bg-market-blue text-white flex items-center justify-center text-[9px] font-black ring-2 ring-white/5">
+                         {(user.name || 'U').charAt(0).toUpperCase()}
+                       </div>
+                     )}
                   </div>
                   <div className="min-w-0">
                      <p className="text-[8px] font-black text-white truncate leading-none mb-0.5">{user.name}</p>
