@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { UserRole, User } from './types';
-import { ArrowUp } from 'lucide-react';
+import { ArrowUp, ShieldAlert } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Routes, Route, useNavigate, useLocation, Navigate, useParams } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
@@ -155,20 +155,9 @@ const App: React.FC = () => {
       if (session?.user) {
         await fetchAndSetUser(session.user);
       } else {
-        const saved = localStorage.getItem('monte_active_user');
-        if (saved) {
-          try {
-            const parsed = JSON.parse(saved);
-            if (parsed && parsed.email) {
-              setCurrentUser(parsed);
-              return;
-            }
-          } catch {
-            localStorage.removeItem('monte_active_user');
-          }
-        }
-        
-        // Only inspect getUser if an actual auth token exists in localStorage
+        // Never trust unverified localStorage user state without an active Supabase Auth session
+        localStorage.removeItem('monte_active_user');
+
         const hasToken = localStorage.getItem('monte-auth-token') || Object.keys(localStorage).some(k => k.startsWith('sb-') && k.endsWith('-auth-token'));
         if (hasToken) {
           try {
@@ -187,9 +176,11 @@ const App: React.FC = () => {
       }
     } catch (err: any) {
       console.warn("Soft error in checkUser:", err?.message || err);
+      localStorage.removeItem('monte_active_user');
       Object.keys(localStorage)
         .filter(k => (k.startsWith('sb-') && k.endsWith('-auth-token')) || k === 'monte-auth-token')
         .forEach(k => localStorage.removeItem(k));
+      setCurrentUser(null);
     } finally { 
       isChecking.current = false;
       setIsInitializing(false);
@@ -197,61 +188,99 @@ const App: React.FC = () => {
   }
 
   const lastFetchedEmail = React.useRef<string | null>(null);
+  const OWNER_PERMISSIONS = [
+    'dashboard.view', 'catalog.view', 'catalog.manage', 'finance.view',
+    'finance.manage', 'projects.view', 'projects.manage', 'hr.view',
+    'hr.manage', 'fleet.view', 'fleet.manage', 'plans.view', 'plans.manage',
+    'admin.access', 'system.repair'
+  ];
 
-  async function fetchAndSetUser(sbUser: any) {
-    if (!sbUser || lastFetchedEmail.current === sbUser.email) return;
-    
+  async function fetchAndSetUser(sbUser: any): Promise<boolean> {
+    if (!sbUser || !sbUser.email) return false;
+    const cleanEmail = String(sbUser.email).toLowerCase().trim();
+    if (lastFetchedEmail.current === cleanEmail && currentUser) return true;
+
+    const isOwner = cleanEmail === ADMIN_GERAL_EMAIL.toLowerCase().trim() || cleanEmail === 'monteimobiliario@gmail.com';
+
     try {
-      lastFetchedEmail.current = sbUser.email;
-      let emp = null;
-      
+      lastFetchedEmail.current = cleanEmail;
+      let emp: any = null;
+      let lookupFailed = false;
+
       try {
-        const { data, error: empError } = await db.hr('employees').select('*').eq('email', sbUser.email).maybeSingle();
-        if (!empError) {
+        const { data, error: empError } = await db.hr('employees').select('*').ilike('email', cleanEmail).maybeSingle();
+        if (!empError && data) {
           emp = data;
+        } else if (empError) {
+          const fallbackRes = await supabase.from('employees').select('*').ilike('email', cleanEmail).maybeSingle();
+          if (!fallbackRes.error) {
+            emp = fallbackRes.data;
+          } else {
+            lookupFailed = true;
+          }
         }
       } catch (e) {
-        console.warn("Esquema HR ainda não acessível via API.");
+        lookupFailed = true;
       }
 
-      const cleanEmail = (sbUser.email || '').toLowerCase().trim();
-      const isOwner = cleanEmail === ADMIN_GERAL_EMAIL.toLowerCase().trim() || cleanEmail === 'monteimobiliario@gmail.com';
-      
-      if (!isOwner && (!emp || emp.status === 'Inativo' || emp.status === 'Suspenso')) {
-        console.warn("Acesso negado: Colaborador não cadastrado ou inativo.");
+      if (!isOwner && (lookupFailed || !emp || emp.status === 'Inativo' || emp.status === 'Suspenso')) {
+        console.warn("Acesso negado: Colaborador não cadastrado, inativo ou erro de verificação.");
         localStorage.setItem('monte_auth_error', emp && (emp.status === 'Inativo' || emp.status === 'Suspenso') ? 'suspended_staff' : 'unauthorized_staff');
         lastFetchedEmail.current = null;
         setCurrentUser(null);
         localStorage.removeItem('monte_active_user');
         await supabase.auth.signOut();
         navigate('/login');
-        return;
+        return false;
+      }
+
+      let resolvedPermissions: string[] = isOwner ? OWNER_PERMISSIONS : (Array.isArray(emp?.permissions) ? emp.permissions : []);
+
+      // Inherit default role permissions from core.roles if employee record has none customized yet
+      if (!isOwner && resolvedPermissions.length === 0 && emp?.role) {
+        try {
+          const { data: roleRow } = await db.core('roles').select('permissions').eq('name', emp.role).maybeSingle();
+          if (Array.isArray(roleRow?.permissions)) {
+            resolvedPermissions = roleRow.permissions;
+          }
+        } catch {
+          // Keep empty permissions safely
+        }
       }
 
       const user: User = {
         id: sbUser.id,
-        name: isOwner ? 'Administrador Geral' : (emp?.name || sbUser.email.split('@')[0]),
+        name: isOwner ? 'Administrador Geral' : (emp?.name || cleanEmail.split('@')[0]),
         email: sbUser.email,
         role: isOwner ? UserRole.ADMIN : (emp?.role || UserRole.EMPLOYEE),
         avatar: emp?.avatar || `https://picsum.photos/seed/${sbUser.id}/100`,
-        permissions: isOwner ? ['dashboard.view', 'catalog.view', 'catalog.manage', 'finance.view', 'finance.manage', 'projects.view', 'projects.manage', 'hr.view', 'hr.manage', 'fleet.view', 'fleet.manage', 'plans.view', 'plans.manage', 'admin.access', 'system.repair'] : (emp?.permissions || [])
+        permissions: resolvedPermissions
       };
       setCurrentUser(user);
-      localStorage.setItem('monte_active_user', JSON.stringify(user));
+      localStorage.removeItem('monte_active_user');
+      return true;
     } catch (err: any) {
       console.warn("fetchAndSetUser warning:", err?.message || err);
-      const cleanEmail = (sbUser.email || '').toLowerCase().trim();
-      const isOwner = cleanEmail === ADMIN_GERAL_EMAIL.toLowerCase().trim() || cleanEmail === 'monteimobiliario@gmail.com';
-      const fallbackUser: User = {
-        id: sbUser.id,
-        name: isOwner ? 'Administrador Geral' : (sbUser.email?.split('@')[0] || 'Colaborador'),
-        email: sbUser.email,
-        role: isOwner ? UserRole.ADMIN : UserRole.EMPLOYEE,
-        avatar: `https://picsum.photos/seed/${sbUser.id}/100`,
-        permissions: isOwner ? ['dashboard.view', 'catalog.view', 'catalog.manage', 'finance.view', 'finance.manage', 'projects.view', 'projects.manage', 'hr.view', 'hr.manage', 'fleet.view', 'fleet.manage', 'plans.view', 'plans.manage', 'admin.access', 'system.repair'] : []
-      };
-      setCurrentUser(fallbackUser);
-      localStorage.setItem('monte_active_user', JSON.stringify(fallbackUser));
+      if (isOwner) {
+        const ownerUser: User = {
+          id: sbUser.id,
+          name: 'Administrador Geral',
+          email: sbUser.email,
+          role: UserRole.ADMIN,
+          avatar: `https://picsum.photos/seed/${sbUser.id}/100`,
+          permissions: OWNER_PERMISSIONS
+        };
+        setCurrentUser(ownerUser);
+        return true;
+      }
+
+      localStorage.setItem('monte_auth_error', 'unauthorized_staff');
+      lastFetchedEmail.current = null;
+      setCurrentUser(null);
+      localStorage.removeItem('monte_active_user');
+      try { await supabase.auth.signOut(); } catch {}
+      navigate('/login');
+      return false;
     }
   }
 
@@ -261,6 +290,7 @@ const App: React.FC = () => {
     } catch (e) {
       console.warn("Aviso ao sair:", e);
     }
+    lastFetchedEmail.current = null;
     localStorage.removeItem('monte_active_user');
     setCurrentUser(null); 
     navigate('/'); 
@@ -335,6 +365,41 @@ const App: React.FC = () => {
     </div>
   );
 
+  const hasAnyPermission = (user: User, required: string[]) => {
+    if (required.length === 0) return true;
+    const perms = user.permissions || [];
+    if (perms.includes('admin.access')) return true;
+    return required.some((perm) => perms.includes(perm));
+  };
+
+  const guardErpRoute = (element: React.ReactNode, requiredPermissions: string[] = []) => {
+    if (!currentUser) {
+      return <Navigate to="/login" replace />;
+    }
+    if (!hasAnyPermission(currentUser, requiredPermissions)) {
+      return erpLayout(
+        <div className="min-h-[60vh] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 p-8 text-center shadow-sm space-y-4">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
+              <ShieldAlert size={28} />
+            </div>
+            <h2 className="text-lg font-black text-market-navy uppercase tracking-wide">Acesso Restrito</h2>
+            <p className="text-sm text-slate-500">
+              O seu perfil ({currentUser.role}) não possui permissão para aceder a este módulo. Solicite autorização à Administração se necessário.
+            </p>
+            <button
+              onClick={() => navigate('/dashboard')}
+              className="market-button market-button-primary px-6 py-3 text-xs uppercase tracking-widest"
+            >
+              Voltar ao Dashboard
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return erpLayout(element);
+  };
+
   return (
     <Routes>
       {/* Public Routes */}
@@ -348,29 +413,30 @@ const App: React.FC = () => {
       <Route path="/carreira" element={publicLayout(<CareerView />)} />
       <Route path="/login" element={
         <LoginView 
-          onLoginSuccess={(u) => { 
-            if (u) {
-              setCurrentUser(u); 
-              localStorage.setItem('monte_active_user', JSON.stringify(u));
+          onLoginSuccess={async (sbUser) => { 
+            if (!sbUser) return false;
+            const authorized = await fetchAndSetUser(sbUser);
+            if (authorized) {
+              navigate('/dashboard');
             }
-            navigate('/dashboard'); 
+            return authorized;
           }} 
           onBack={() => navigate('/')} 
         />
       } />
 
-      {/* ERP Routes */}
-      <Route path="/dashboard" element={currentUser ? erpLayout(<DashboardView />) : <Navigate to="/login" replace />} />
-      <Route path="/catalog" element={currentUser ? erpLayout(<CatalogView />) : <Navigate to="/login" replace />} />
-      <Route path="/finance" element={currentUser ? erpLayout(<FinanceView />) : <Navigate to="/login" replace />} />
-      <Route path="/beneficiaries" element={currentUser ? erpLayout(<BeneficiariesView />) : <Navigate to="/login" replace />} />
-      <Route path="/hr" element={currentUser ? erpLayout(<HRView />) : <Navigate to="/login" replace />} />
-      <Route path="/fleet" element={currentUser ? erpLayout(<FleetView />) : <Navigate to="/login" replace />} />
-      <Route path="/projects" element={currentUser ? erpLayout(<ProjectsView />) : <Navigate to="/login" replace />} />
-      <Route path="/plans" element={currentUser ? erpLayout(<PlansView />) : <Navigate to="/login" replace />} />
-      <Route path="/reports" element={currentUser ? erpLayout(<ReportsView />) : <Navigate to="/login" replace />} />
-      <Route path="/overview" element={currentUser ? erpLayout(<OverviewView />) : <Navigate to="/login" replace />} />
-      <Route path="/admin" element={currentUser ? erpLayout(<AdminView currentUser={currentUser} />) : <Navigate to="/login" replace />} />
+      {/* ERP Routes (authenticated + permission guarded) */}
+      <Route path="/dashboard" element={guardErpRoute(<DashboardView />)} />
+      <Route path="/catalog" element={guardErpRoute(<CatalogView />, ['catalog.view', 'catalog.manage'])} />
+      <Route path="/finance" element={guardErpRoute(<FinanceView />, ['finance.view', 'finance.manage'])} />
+      <Route path="/beneficiaries" element={guardErpRoute(<BeneficiariesView />, ['finance.view', 'finance.manage', 'projects.view', 'projects.manage'])} />
+      <Route path="/hr" element={guardErpRoute(<HRView />, ['hr.view', 'hr.manage'])} />
+      <Route path="/fleet" element={guardErpRoute(<FleetView />, ['fleet.view', 'fleet.manage'])} />
+      <Route path="/projects" element={guardErpRoute(<ProjectsView />, ['projects.view', 'projects.manage'])} />
+      <Route path="/plans" element={guardErpRoute(<PlansView />, ['plans.view', 'plans.manage'])} />
+      <Route path="/reports" element={guardErpRoute(<ReportsView />, ['finance.view', 'finance.manage', 'hr.view', 'projects.view', 'admin.access'])} />
+      <Route path="/overview" element={guardErpRoute(<OverviewView />, ['dashboard.view', 'admin.access'])} />
+      <Route path="/admin" element={guardErpRoute(<AdminView currentUser={currentUser} />, ['admin.access'])} />
 
       {/* Fallback */}
       <Route path="*" element={<Navigate to="/" replace />} />

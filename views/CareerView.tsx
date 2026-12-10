@@ -5,6 +5,7 @@ import { supabase, db } from '../supabaseClient';
 import { JobVacancy } from '../types';
 
 import { useTranslation } from '../src/i18nContext';
+import { sanitizeHtml, sanitizeExternalUrl } from '../utils/sanitizeHtml';
 
 const CareerView: React.FC = () => {
   const { t } = useTranslation();
@@ -54,15 +55,19 @@ const CareerView: React.FC = () => {
 
     try {
       const now = new Date().toISOString();
+      const safeLinkedin = applyForm.linkedin.trim() ? sanitizeExternalUrl(applyForm.linkedin) : '';
+      const safeCvUrl = sanitizeExternalUrl(applyForm.cv_url);
+      const safeCoverLetterUrl = sanitizeExternalUrl(applyForm.cover_letter_url);
+
       const primaryPayload = {
         job_id: selectedJob?.id,
         job_title: selectedJob?.title || 'Vaga Geral',
         applicant_name: applyForm.name.trim(),
         applicant_email: applyForm.email.trim(),
         applicant_phone: applyForm.phone.trim(),
-        applicant_linkedin: applyForm.linkedin.trim(),
-        cv_url: applyForm.cv_url.trim(),
-        cover_letter_url: applyForm.cover_letter_url.trim(),
+        applicant_linkedin: safeLinkedin,
+        cv_url: safeCvUrl || applyForm.cv_url.trim(),
+        cover_letter_url: safeCoverLetterUrl || applyForm.cover_letter_url.trim(),
         message: applyForm.message.trim(),
         status: 'Pendente',
         created_at: now
@@ -77,7 +82,7 @@ const CareerView: React.FC = () => {
           name: applyForm.name.trim(),
           email: applyForm.email.trim(), 
           phone: applyForm.phone.trim(), 
-          resume_url: applyForm.cv_url.trim(),
+          resume_url: safeCvUrl || applyForm.cv_url.trim(),
           message: applyForm.message.trim(), 
           status: 'Pendente',
           created_at: now
@@ -154,7 +159,7 @@ const CareerView: React.FC = () => {
                   <div className="px-8 pb-8 pt-2 border-t border-slate-100 animate-in slide-in-from-top-2 duration-300">
                      <div 
                        className="prose prose-slate max-w-none text-market-slate font-medium leading-relaxed text-sm bg-slate-50 p-8 rounded-2xl border border-slate-100 quill-content"
-                       dangerouslySetInnerHTML={{ __html: job.description || t('careers.vacancies.empty') }}
+                       dangerouslySetInnerHTML={{ __html: sanitizeHtml(job.description || t('careers.vacancies.empty')) }}
                      />
                   </div>
                 )}

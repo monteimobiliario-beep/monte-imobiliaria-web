@@ -46,14 +46,19 @@ const Sidebar: React.FC<SidebarProps> = ({ user, isOpen, toggleSidebar }) => {
     } catch (e) {}
   }
 
-  const hubItems = [
-    { label: t('side.finance'), sub: t('side.finance.sub'), val: `${(stats.revenue/1000).toFixed(0)}k`, path: '/finance', icon: <Wallet size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40' },
-    { label: t('side.hr'), sub: t('side.hr.sub'), val: stats.employees.toString(), path: '/hr', icon: <Users size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40' },
-    { label: t('side.properties'), sub: t('side.props.sub'), val: stats.properties.toString(), path: '/catalog', icon: <LayoutTemplate size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40' },
-    { label: t('side.projects'), sub: t('side.projects.sub'), val: 'V14', path: '/projects', icon: <Briefcase size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40' },
-    { label: t('side.fleet'), sub: t('side.fleet.sub'), val: 'Active', path: '/fleet', icon: <Truck size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40' },
-    { label: t('side.admin'), sub: t('side.admin.sub'), val: 'v15', path: '/admin', icon: <Settings2 size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40' },
+  const allHubItems = [
+    { label: t('side.finance'), sub: t('side.finance.sub'), val: `${(stats.revenue/1000).toFixed(0)}k`, path: '/finance', icon: <Wallet size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['finance.view', 'finance.manage'] },
+    { label: t('side.hr'), sub: t('side.hr.sub'), val: stats.employees.toString(), path: '/hr', icon: <Users size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['hr.view', 'hr.manage'] },
+    { label: t('side.properties'), sub: t('side.props.sub'), val: stats.properties.toString(), path: '/catalog', icon: <LayoutTemplate size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['catalog.view', 'catalog.manage'] },
+    { label: t('side.projects'), sub: t('side.projects.sub'), val: 'V14', path: '/projects', icon: <Briefcase size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['projects.view', 'projects.manage'] },
+    { label: t('side.fleet'), sub: t('side.fleet.sub'), val: 'Active', path: '/fleet', icon: <Truck size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['fleet.view', 'fleet.manage'] },
+    { label: t('side.admin'), sub: t('side.admin.sub'), val: 'v15', path: '/admin', icon: <Settings2 size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['admin.access'] },
   ];
+
+  const userPerms = user.permissions || [];
+  const hubItems = allHubItems.filter(
+    (item) => userPerms.includes('admin.access') || item.perms.some((p) => userPerms.includes(p))
+  );
 
   return (
     <>

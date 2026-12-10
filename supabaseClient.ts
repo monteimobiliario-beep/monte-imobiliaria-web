@@ -24,24 +24,26 @@ const getSanitizedUrl = (url: string) => {
   return sanitized;
 };
 
-const DEFAULT_SUPABASE_URL = 'https://juqmiupwjdlkgysjhqhh.supabase.co';
-const DEFAULT_SUPABASE_KEY = 'sb_publishable_XECAz8Qqp6NFFHBWnRChgg_2vY-QAsD';
+const DEFAULT_PROJECT_REF = 'uchcjryqilncupgmxqay';
+const DEFAULT_SUPABASE_URL = `https://${DEFAULT_PROJECT_REF}.supabase.co`;
+const DEFAULT_SUPABASE_KEY = 'sb_publishable_-rsn--EI-FTFMUD6D34H0w_cEv1tSba';
 
-const envUrl = import.meta.env.VITE_SUPABASE_URL || '';
-const isLegacyEnvUrl = envUrl.includes('vazhjvigorytfuebfdca') || envUrl.includes('yoktcnhhwdoffwjpcrqp');
+const envUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
+const envKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+const isActiveProjectUrl = envUrl.includes(DEFAULT_PROJECT_REF);
 
-const rawUrl = (!envUrl || isLegacyEnvUrl) ? DEFAULT_SUPABASE_URL : envUrl;
-const supabaseUrl = getSanitizedUrl(rawUrl);
+const rawUrl = isActiveProjectUrl ? envUrl : DEFAULT_SUPABASE_URL;
+const supabaseUrl = getSanitizedUrl(rawUrl) || DEFAULT_SUPABASE_URL;
 const supabaseAnonKey = (
-  (!import.meta.env.VITE_SUPABASE_ANON_KEY || isLegacyEnvUrl)
+  !envKey || !isActiveProjectUrl
     ? DEFAULT_SUPABASE_KEY
-    : import.meta.env.VITE_SUPABASE_ANON_KEY
-).trim();
+    : envKey
+);
 
 // Auto-clear stale auth tokens when switching Supabase projects
 if (typeof window !== 'undefined') {
   try {
-    const projectRef = supabaseUrl.split('://')[1]?.split('.')[0] || 'juqmiupwjdlkgysjhqhh';
+    const projectRef = supabaseUrl.split('://')[1]?.split('.')[0] || DEFAULT_PROJECT_REF;
     const storedRef = localStorage.getItem('monte_supabase_ref');
     if (storedRef !== projectRef) {
       Object.keys(localStorage).forEach((key) => {
@@ -122,9 +124,44 @@ const withPublicProfileInit = (init?: RequestInit): RequestInit | undefined => {
   return { ...init, headers };
 };
 
-// Resilient fetch wrapper with automatic schema fallback (custom schema -> public) and retry on transient network errors
+const fetchViaSameOriginProxy = async (url: string, init?: RequestInit): Promise<Response | null> => {
+  if (typeof window === 'undefined' || !url.startsWith(supabaseUrl)) {
+    return null;
+  }
+
+  const relativePath = url.slice(supabaseUrl.length) || '/';
+  const proxyUrl = `/api/supabase-proxy?path=${encodeURIComponent(relativePath)}`;
+
+  try {
+    const proxyRes = await fetch(proxyUrl, {
+      method: init?.method || 'GET',
+      headers: init?.headers,
+      body: init?.body,
+    });
+
+    if ((proxyRes.status === 406 || proxyRes.status === 404) && relativePath.startsWith('/rest/v1/')) {
+      const fallbackInit = withPublicProfileInit(init);
+      if (fallbackInit) {
+        const fallbackProxyRes = await fetch(proxyUrl, {
+          method: fallbackInit.method || init?.method || 'GET',
+          headers: fallbackInit.headers,
+          body: fallbackInit.body ?? init?.body,
+        });
+        if (fallbackProxyRes.ok || fallbackProxyRes.status !== 406) {
+          return fallbackProxyRes;
+        }
+      }
+    }
+
+    return proxyRes;
+  } catch {
+    return null;
+  }
+};
+
+// Resilient fetch wrapper with automatic schema fallback (custom schema -> public), retry, and same-origin proxy failover
 const resilientFetch: typeof fetch = async (input, init) => {
-  const maxRetries = 2;
+  const maxRetries = 1;
   const url = typeof input === 'string' ? input : ((input as any)?.url || '');
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -145,16 +182,23 @@ const resilientFetch: typeof fetch = async (input, init) => {
 
       return response;
     } catch (err: any) {
-      const isTransient = 
-        err?.name === 'AbortError' || 
+      const isTransient =
+        err?.name === 'AbortError' ||
         err?.message?.includes('Failed to fetch') ||
         err?.message?.includes('NetworkError') ||
         err?.message?.includes('Load failed') ||
         (err?.name === 'TypeError' && String(err?.message || '').includes('fetch'));
-      
+
       if (isTransient && attempt < maxRetries) {
-        await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
+        await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
         continue;
+      }
+
+      // Browser fetch to *.supabase.co failed (CORS, extension, DNS/ISP block, payload reset):
+      // Fail over seamlessly through same-origin Node/Vite server proxy
+      const proxied = await fetchViaSameOriginProxy(url, init);
+      if (proxied) {
+        return proxied;
       }
 
       const method = (init?.method || (input as any)?.method || 'GET').toUpperCase();
@@ -165,21 +209,33 @@ const resilientFetch: typeof fetch = async (input, init) => {
             status: 200,
             headers: {
               'Content-Type': 'application/json',
-              'Content-Range': '0-0/0'
-            }
+              'Content-Range': '0-0/0',
+            },
           });
         }
-        return new Response(JSON.stringify({ error: 'network_unavailable', message: 'Conexão indisponível no momento' }), {
-          status: 503,
-          headers: { 'Content-Type': 'application/json' }
-        });
+        return new Response(
+          JSON.stringify({
+            error: 'network_unavailable',
+            message: 'Falha de comunicação com a base de dados. Verifique a sua ligação à internet e tente novamente.',
+          }),
+          {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        );
       }
 
       if (url.includes('/auth/v1/')) {
-        return new Response(JSON.stringify({ error: 'network_unavailable', message: 'Serviço de autenticação temporariamente indisponível' }), {
-          status: 503,
-          headers: { 'Content-Type': 'application/json' }
-        });
+        return new Response(
+          JSON.stringify({
+            error: 'network_unavailable',
+            message: 'Serviço de autenticação temporariamente indisponível',
+          }),
+          {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        );
       }
 
       throw err;
@@ -223,5 +279,5 @@ export const db = {
 export const supabase = supabaseInstance;
 export const SUPABASE_CONFIG_INFO = {
   url: supabaseUrl,
-  projectRef: supabaseUrl.split('://')[1]?.split('.')[0] || 'juqmiupwjdlkgysjhqhh'
+  projectRef: supabaseUrl.split('://')[1]?.split('.')[0] || DEFAULT_PROJECT_REF
 };

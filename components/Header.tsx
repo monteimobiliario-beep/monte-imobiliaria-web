@@ -29,13 +29,21 @@ const Header: React.FC<HeaderProps> = ({ user, onLogout, onOpenSidebar }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const navigate = useNavigate();
 
+  const canViewHrNotifications =
+    (user.permissions || []).includes('admin.access') ||
+    (user.permissions || []).includes('hr.view') ||
+    (user.permissions || []).includes('hr.manage');
+
   useEffect(() => {
     audioRef.current = new Audio(NOTIFICATION_SOUND);
-    fetchInitialUnread();
+    if (canViewHrNotifications) {
+      fetchInitialUnread();
+    }
 
     const channel = supabase
       .channel('header_notifications')
       .on('postgres_changes' as any, { event: 'INSERT', table: 'job_applications' }, () => {
+        if (!canViewHrNotifications) return;
         setUnreadApplications(prev => prev + 1);
         setShowNotificationPopup(true);
         if (audioRef.current) audioRef.current.play().catch(() => {});
@@ -51,16 +59,19 @@ const Header: React.FC<HeaderProps> = ({ user, onLogout, onOpenSidebar }) => {
         }
       })
       .on('postgres_changes' as any, { event: 'UPDATE', table: 'job_applications' }, () => {
-        fetchInitialUnread();
+        if (canViewHrNotifications) {
+          fetchInitialUnread();
+        }
       })
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [user.role]);
+  }, [user.role, canViewHrNotifications]);
 
   async function fetchInitialUnread() {
+    if (!canViewHrNotifications) return;
     const { count, error } = await supabase
       .from('job_applications')
       .select('*', { count: 'exact', head: true })

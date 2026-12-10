@@ -7,7 +7,7 @@ import { useTranslation } from '../src/i18nContext';
 import { clearAllAppCaches } from '../cacheCleaner';
 
 interface LoginViewProps {
-  onLoginSuccess: (user: UserType | null) => void;
+  onLoginSuccess: (sbUser: any) => Promise<boolean> | void;
   onBack: () => void;
 }
 
@@ -40,7 +40,7 @@ const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, onBack }) => {
     return () => window.removeEventListener('monteLogoUpdated', handleLogoUpdate);
   }, []);
 
-  useEffect(() => {
+  const showPendingAuthError = () => {
     const authError = localStorage.getItem('monte_auth_error');
     if (authError) {
       if (authError === 'unauthorized_staff') {
@@ -49,25 +49,14 @@ const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, onBack }) => {
         setError('Acesso Negado: A sua conta de colaborador na Monte Imobiliária está inativa ou suspensa. Contacte os Recursos Humanos.');
       }
       localStorage.removeItem('monte_auth_error');
+      return true;
     }
-  }, []);
-
-  const createAdminUser = (userEmail: string, userId?: string): UserType => {
-    const isOwner = userEmail.toLowerCase() === 'monteimobiliario@gmail.com' || userEmail.toLowerCase() === 'info@monteimobiliaria.com';
-    return {
-      id: userId || 'admin-master',
-      name: isOwner ? 'Administrador Geral' : userEmail.split('@')[0],
-      email: userEmail,
-      role: isOwner ? UserRole.ADMIN : UserRole.EMPLOYEE,
-      avatar: `https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200`,
-      permissions: [
-        'dashboard.view', 'catalog.view', 'catalog.manage', 'finance.view', 
-        'finance.manage', 'projects.view', 'projects.manage', 'hr.view', 
-        'hr.manage', 'fleet.view', 'fleet.manage', 'plans.view', 'plans.manage', 
-        'admin.access', 'system.repair'
-      ]
-    };
+    return false;
   };
+
+  useEffect(() => {
+    showPendingAuthError();
+  }, []);
 
   const handleClearCache = async () => {
     setIsClearingCache(true);
@@ -97,10 +86,11 @@ const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, onBack }) => {
       });
       if (authError) throw authError;
 
-      const user = createAdminUser(cleanEmail, authResult?.user?.id);
-      onLoginSuccess(user); 
+      const authorized = await onLoginSuccess(authResult?.user || null);
+      if (authorized === false) {
+        showPendingAuthError();
+      }
     } catch (err: any) {
-      // Usar warn para evitar disparar captura de erro fatal no runtime
       console.warn("Aviso de autenticação:", err?.message || err);
       const msg = String(err?.message || err?.error_description || '');
 
@@ -109,9 +99,9 @@ const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, onBack }) => {
       } else if (msg.includes('Lock broken')) {
         setError('Erro de sincronização de sessão. Por favor, tente clicar em entrar novamente.');
       } else if (msg.includes('Invalid login credentials') || err?.code === 'invalid_credentials') {
-        setError('E-mail ou senha incorretos. Se este é o seu primeiro acesso ao novo banco Supabase, selecione a aba "Criar Conta" ou utilize o Acesso Rápido abaixo.');
+        setError('E-mail ou senha incorretos. Se este é o seu primeiro acesso ao novo banco Supabase, utilize a aba "Criar Conta" com seu e-mail corporativo autorizado.');
       } else if (msg.includes('Email not confirmed')) {
-        setError('E-mail ainda não confirmado no Supabase. Por favor, confirme o link recebido no seu e-mail ou use o Acesso Rápido.');
+        setError('E-mail ainda não confirmado no Supabase. Por favor, confirme o link recebido no seu e-mail antes de entrar.');
       } else {
         setError(msg || (t('login.error.creds') || 'Credenciais inválidas.'));
       }
@@ -151,9 +141,11 @@ const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, onBack }) => {
 
       if (signUpError) throw signUpError;
 
-      if (data?.session) {
-        const user = createAdminUser(cleanEmail, data?.user?.id);
-        onLoginSuccess(user);
+      if (data?.session && data?.user) {
+        const authorized = await onLoginSuccess(data.user);
+        if (authorized === false) {
+          showPendingAuthError();
+        }
       } else {
         setSuccessMessage('Conta registada com sucesso! Caso a confirmação de e-mail esteja ativada no seu Supabase, verifique sua caixa de entrada antes de entrar.');
         setIsSignUp(false);
@@ -164,11 +156,6 @@ const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, onBack }) => {
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleQuickAdminAccess = () => {
-    const adminUser = createAdminUser('monteimobiliario@gmail.com');
-    onLoginSuccess(adminUser);
   };
 
   return (
@@ -280,16 +267,6 @@ const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, onBack }) => {
                       {t('login.title')} <Zap size={16} className="fill-current" />
                     </>
                   )}
-                </button>
-
-                {/* Botão de Acesso Rápido Admin */}
-                <button 
-                  type="button"
-                  onClick={handleQuickAdminAccess}
-                  className="w-full py-3.5 px-4 rounded-2xl border border-market-blue/25 bg-market-blue/10 hover:bg-market-blue/15 transition-all flex items-center justify-center gap-2 text-xs font-bold text-market-navy"
-                >
-                  <ShieldCheck size={16} className="text-market-blue" />
-                  <span>Acesso Rápido Admin (monteimobiliario@gmail.com)</span>
                 </button>
               </div>
             </form>

@@ -57,7 +57,11 @@ const PropertyListView: React.FC<PropertyListViewProps> = () => {
     try {
       const { data, error } = await db.catalog('properties').select('*').order('created_at', { ascending: false });
       if (error) {
-        console.warn("Aviso ao carregar catálogo da nuvem:", error?.message || error);
+        const msg = String(error?.message || error || '');
+        const isSchemaMissing = msg.includes('schema cache') || msg.includes('Could not find the table') || error?.code === 'PGRST205';
+        if (!isSchemaMissing) {
+          console.warn("Aviso ao carregar catálogo da nuvem:", msg);
+        }
       }
       const rawList = (data && data.length > 0) ? data : DEFAULT_PROPERTIES;
       setProperties(rawList.map((p: any) => {
@@ -72,8 +76,7 @@ const PropertyListView: React.FC<PropertyListViewProps> = () => {
           old_price: p.old_price !== undefined && p.old_price !== null ? Number(p.old_price) : (mc.old_price !== undefined && mc.old_price !== null ? Number(mc.old_price) : undefined)
         };
       }));
-    } catch (err: any) {
-      console.warn("Utilizando imóveis locais de contingência:", err?.message || err);
+    } catch {
       setProperties(DEFAULT_PROPERTIES);
     } finally {
       setLoading(false);

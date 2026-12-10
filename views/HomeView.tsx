@@ -46,7 +46,11 @@ const HomeView: React.FC = () => {
     try {
       const { data, error } = await db.catalog('properties').select('*').eq('featured', true).limit(10);
       if (error) {
-        console.warn("Aviso ao carregar destaques da nuvem:", error?.message || error);
+        const msg = String(error?.message || error || '');
+        const isSchemaMissing = msg.includes('schema cache') || msg.includes('Could not find the table') || error?.code === 'PGRST205';
+        if (!isSchemaMissing) {
+          console.warn("Aviso ao carregar destaques da nuvem:", msg);
+        }
       }
       const rawList = (data && data.length > 0) ? data : DEFAULT_FEATURED_PROPERTIES;
       const activeFeatured = rawList
@@ -65,8 +69,7 @@ const HomeView: React.FC = () => {
         .filter((p: any) => p.is_active !== false)
         .slice(0, 4);
       setFeaturedProperties(activeFeatured);
-    } catch (err: any) {
-      console.warn("Utilizando destaques locais de contingência:", err?.message || err);
+    } catch {
       setFeaturedProperties(DEFAULT_FEATURED_PROPERTIES.slice(0, 4));
     } finally { 
       setLoading(false); 
@@ -207,76 +210,94 @@ const HomeView: React.FC = () => {
             </button>
           </div>
           
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-            {featuredProperties.map((property, idx) => (
-              <motion.div 
-                key={property.id} 
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ delay: idx * 0.1 }}
-                onClick={() => onViewProperty(property.id)} 
-                className="group cursor-pointer bg-white rounded-3xl overflow-hidden border border-slate-100 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_20px_40px_rgba(0,0,0,0.08)] transition-all duration-500 flex flex-col"
+          {!loading && featuredProperties.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-dashed border-slate-200 p-12 text-center space-y-4">
+              <div className="w-14 h-14 bg-slate-50 rounded-2xl flex items-center justify-center mx-auto text-market-blue">
+                <Building2 size={28} />
+              </div>
+              <h3 className="text-xl font-bold text-market-navy">Nenhum imóvel em destaque ainda</h3>
+              <p className="text-sm text-slate-500 max-w-md mx-auto">
+                O portfólio está pronto para receber novos imóveis. Cadastre o primeiro imóvel no painel administrativo para exibi-lo aqui.
+              </p>
+              <button
+                onClick={() => onNavigate('imoveis')}
+                className="inline-flex items-center gap-2 bg-market-navy text-white px-6 py-3 rounded-xl text-xs font-bold uppercase tracking-widest hover:bg-market-blue transition-all"
               >
-                <div className="relative h-60 overflow-hidden">
-                  <div className="absolute inset-0 bg-market-navy/10 group-hover:bg-transparent z-10 transition-colors duration-500"></div>
-                  <img src={property.image || undefined} className="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-1000 ease-out" alt={property.title} />
-                  
-                  <div className="absolute top-4 left-4 flex flex-col gap-2 z-20">
-                    <span className="bg-market-navy/90 backdrop-blur-md text-white px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-[0.2em] shadow-lg">
-                      {property.deal_type}
-                    </span>
-                    {property.is_promo && (
-                      <span className="bg-market-accent/90 backdrop-blur-md text-white px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-[0.2em] shadow-lg flex items-center gap-1 animate-pulse">
-                        <Sparkles size={10} /> Promoção
+                Explorar Catálogo <ArrowRight size={14} />
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+              {featuredProperties.map((property, idx) => (
+                <motion.div 
+                  key={property.id} 
+                  initial={{ opacity: 0, y: 30 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  transition={{ delay: idx * 0.1 }}
+                  onClick={() => onViewProperty(property.id)} 
+                  className="group cursor-pointer bg-white rounded-3xl overflow-hidden border border-slate-100 shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:shadow-[0_20px_40px_rgba(0,0,0,0.08)] transition-all duration-500 flex flex-col"
+                >
+                  <div className="relative h-60 overflow-hidden">
+                    <div className="absolute inset-0 bg-market-navy/10 group-hover:bg-transparent z-10 transition-colors duration-500"></div>
+                    <img src={property.image || undefined} className="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-1000 ease-out" alt={property.title} />
+                    
+                    <div className="absolute top-4 left-4 flex flex-col gap-2 z-20">
+                      <span className="bg-market-navy/90 backdrop-blur-md text-white px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-[0.2em] shadow-lg">
+                        {property.deal_type}
                       </span>
-                    )}
-                  </div>
-                </div>
-                
-                <div className="p-6 flex flex-col flex-1">
-                  <div className="flex items-center gap-2 mb-3">
-                    <Building2 size={14} className="text-market-blue" />
-                    <span className="text-[10px] font-bold text-market-slate uppercase tracking-widest">{property.type}</span>
-                  </div>
-                  
-                  <h3 className="text-lg font-bold text-market-navy leading-snug mb-2 group-hover:text-market-blue transition-colors line-clamp-2">
-                    {property.title}
-                  </h3>
-                  
-                  <p className="text-sm text-slate-500 mb-6 flex-1 flex items-start gap-1">
-                    <MapPin size={14} className="min-w-[14px] mt-1 text-slate-400" />
-                    <span className="line-clamp-1">{property.location}</span>
-                  </p>
-                  
-                  <div className="pt-5 border-t border-slate-100 flex items-end justify-between">
-                    <div>
-                      {property.is_promo && property.old_price && (
-                        <div className="flex items-center gap-2 mb-1">
-                          <p className="text-xs line-through text-slate-400 font-medium">
-                            {property.old_price.toLocaleString()} MT
-                          </p>
-                        </div>
+                      {property.is_promo && (
+                        <span className="bg-market-accent/90 backdrop-blur-md text-white px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-[0.2em] shadow-lg flex items-center gap-1 animate-pulse">
+                          <Sparkles size={10} /> Promoção
+                        </span>
                       )}
-                      <p className="text-xl font-black text-market-navy tracking-tight">
-                        {property.price.toLocaleString()} <span className="text-xs text-market-slate font-medium">MT</span>
-                      </p>
+                    </div>
+                  </div>
+                  
+                  <div className="p-6 flex flex-col flex-1">
+                    <div className="flex items-center gap-2 mb-3">
+                      <Building2 size={14} className="text-market-blue" />
+                      <span className="text-[10px] font-bold text-market-slate uppercase tracking-widest">{property.type}</span>
                     </div>
                     
-                    <div className="flex items-center gap-4">
-                      <div className="flex flex-col items-center gap-1 text-slate-600">
-                        <BedDouble size={16} /> 
-                        <span className="text-[10px] font-bold">{property.bedrooms}</span>
+                    <h3 className="text-lg font-bold text-market-navy leading-snug mb-2 group-hover:text-market-blue transition-colors line-clamp-2">
+                      {property.title}
+                    </h3>
+                    
+                    <p className="text-sm text-slate-500 mb-6 flex-1 flex items-start gap-1">
+                      <MapPin size={14} className="min-w-[14px] mt-1 text-slate-400" />
+                      <span className="line-clamp-1">{property.location}</span>
+                    </p>
+                    
+                    <div className="pt-5 border-t border-slate-100 flex items-end justify-between">
+                      <div>
+                        {property.is_promo && property.old_price && (
+                          <div className="flex items-center gap-2 mb-1">
+                            <p className="text-xs line-through text-slate-400 font-medium">
+                              {property.old_price.toLocaleString()} MT
+                            </p>
+                          </div>
+                        )}
+                        <p className="text-xl font-black text-market-navy tracking-tight">
+                          {property.price.toLocaleString()} <span className="text-xs text-market-slate font-medium">MT</span>
+                        </p>
                       </div>
-                      <div className="flex flex-col items-center gap-1 text-slate-600">
-                        <Maximize2 size={16} /> 
-                        <span className="text-[10px] font-bold">{property.area}</span>
+                      
+                      <div className="flex items-center gap-4">
+                        <div className="flex flex-col items-center gap-1 text-slate-600">
+                          <BedDouble size={16} /> 
+                          <span className="text-[10px] font-bold">{property.bedrooms}</span>
+                        </div>
+                        <div className="flex flex-col items-center gap-1 text-slate-600">
+                          <Maximize2 size={16} /> 
+                          <span className="text-[10px] font-bold">{property.area}</span>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              </motion.div>
-            ))}
-          </div>
+                </motion.div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 

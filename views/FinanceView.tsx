@@ -158,7 +158,12 @@ const FinanceView: React.FC = () => {
 
     const executeLaunch = async (): Promise<void> => {
       try {
-        const payload = { ...newLaunch, date: new Date().toISOString() };
+        const payload = {
+          ...newLaunch,
+          project_id: newLaunch.project_id ? newLaunch.project_id : null,
+          beneficiary_id: newLaunch.beneficiary_id ? newLaunch.beneficiary_id : null,
+          date: new Date().toISOString()
+        };
         const { error } = await db.finance('transactions').insert([payload]);
         if (error) throw error;
         setShowLaunchModal(false);

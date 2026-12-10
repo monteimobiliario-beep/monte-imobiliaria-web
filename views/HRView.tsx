@@ -16,6 +16,7 @@ import { ImageUploadField } from '../components/ImageUploadField';
 import { useTranslation } from '../src/i18nContext';
 import { formatImageUrl } from '../imageUtils';
 import { generateJobDescription } from '../geminiService';
+import { sanitizeExternalUrl } from '../utils/sanitizeHtml';
 
 const NOTIFICATION_SOUND = 'https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3';
 
@@ -810,16 +811,16 @@ const HRView: React.FC = () => {
                            </td>
                            <td className="px-6 py-5">
                               <div className="flex flex-wrap gap-2">
-                                 {app.cv_url && (
-                                    <a href={app.cv_url} target="_blank" rel="noopener noreferrer" className="p-2 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-600 hover:text-white transition-all border border-emerald-100 flex items-center gap-2 text-[9px] font-black uppercase"><FileBadge size={14}/> CV</a>
+                                 {sanitizeExternalUrl(app.cv_url) && (
+                                    <a href={sanitizeExternalUrl(app.cv_url)} target="_blank" rel="noopener noreferrer" className="p-2 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-600 hover:text-white transition-all border border-emerald-100 flex items-center gap-2 text-[9px] font-black uppercase"><FileBadge size={14}/> CV</a>
                                  )}
-                                 {app.cover_letter_url && (
-                                    <a href={app.cover_letter_url} target="_blank" rel="noopener noreferrer" className="p-2 bg-market-blue/5 text-market-blue rounded-lg hover:bg-market-blue hover:text-white transition-all border border-market-blue/10 flex items-center gap-2 text-[9px] font-black uppercase"><ExternalLink size={14}/> {t('side.legal.sub')}</a>
+                                 {sanitizeExternalUrl(app.cover_letter_url) && (
+                                    <a href={sanitizeExternalUrl(app.cover_letter_url)} target="_blank" rel="noopener noreferrer" className="p-2 bg-market-blue/5 text-market-blue rounded-lg hover:bg-market-blue hover:text-white transition-all border border-market-blue/10 flex items-center gap-2 text-[9px] font-black uppercase"><ExternalLink size={14}/> {t('side.legal.sub')}</a>
                                  )}
-                                 {app.applicant_linkedin && (
-                                    <a href={app.applicant_linkedin} target="_blank" rel="noopener noreferrer" className="p-2 bg-indigo-50 text-indigo-600 rounded-lg hover:bg-indigo-600 hover:text-white transition-all border border-indigo-100 flex items-center gap-2 text-[9px] font-black uppercase"><Linkedin size={14}/> Profile</a>
+                                 {sanitizeExternalUrl(app.applicant_linkedin) && (
+                                    <a href={sanitizeExternalUrl(app.applicant_linkedin)} target="_blank" rel="noopener noreferrer" className="p-2 bg-indigo-50 text-indigo-600 rounded-lg hover:bg-indigo-600 hover:text-white transition-all border border-indigo-100 flex items-center gap-2 text-[9px] font-black uppercase"><Linkedin size={14}/> Profile</a>
                                  )}
-                                 {!app.cv_url && !app.cover_letter_url && !app.applicant_linkedin && (
+                                 {!sanitizeExternalUrl(app.cv_url) && !sanitizeExternalUrl(app.cover_letter_url) && !sanitizeExternalUrl(app.applicant_linkedin) && (
                                     <span className="text-[8px] font-black text-slate-300 uppercase tracking-widest">{t('hr.no_attachments')}</span>
                                  )}
                               </div>

@@ -17,6 +17,7 @@ const CatalogView: React.FC = () => {
   const [showModal, setShowModal] = useState(false);
   const [editingItem, setEditingItem] = useState<Property | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [schemaNeedsSetup, setSchemaNeedsSetup] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const defaultPlaceholder = 'https://images.unsplash.com/photo-1564013799919-ab600027ffc6?auto=format&fit=crop&q=80&w=800';
@@ -51,7 +52,14 @@ const CatalogView: React.FC = () => {
     try {
       const { data, error } = await db.catalog('properties').select('*').order('created_at', { ascending: false });
       if (error) {
-        console.warn("Aviso ao carregar catálogo da nuvem:", error?.message || error);
+        const msg = String(error?.message || error || '');
+        const isSchemaMissing = msg.includes('schema cache') || msg.includes('Could not find the table') || error?.code === 'PGRST205';
+        setSchemaNeedsSetup(isSchemaMissing);
+        if (!isSchemaMissing) {
+          console.warn("Aviso ao carregar catálogo da nuvem:", msg);
+        }
+      } else {
+        setSchemaNeedsSetup(false);
       }
       const rawList = (data && data.length > 0) ? data : DEFAULT_PROPERTIES;
       setProperties(rawList.map(p => {
@@ -67,8 +75,7 @@ const CatalogView: React.FC = () => {
           old_price: p.old_price !== undefined && p.old_price !== null ? Number(p.old_price) : (mc.old_price !== undefined && mc.old_price !== null ? Number(mc.old_price) : undefined)
         };
       }));
-    } catch (err: any) {
-      console.warn("Utilizando imóveis locais de contingência no catálogo:", err?.message || err);
+    } catch {
       setProperties(DEFAULT_PROPERTIES);
     } finally {
       setLoading(false);
@@ -113,16 +120,27 @@ const CatalogView: React.FC = () => {
     let attempts = 0;
     const maxAttempts = 2;
 
+    const isUuid = (val?: string | null) =>
+      !!val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+
     const executeSave = async (): Promise<void> => {
       try {
+        const isValidEditingId = editingItem && isUuid(editingItem.id);
         const payload: any = {
-          ...newProp,
+          title: newProp.title || '',
+          type: newProp.type || 'Casa',
+          deal_type: newProp.deal_type || 'Venda',
           price: Number(newProp.price) || 0,
+          location: newProp.location || '',
           area: Number(newProp.area) || 0,
           bedrooms: Number(newProp.bedrooms) || 0,
           bathrooms: Number(newProp.bathrooms) || 0,
+          description: newProp.description || '',
           image: newProp.image?.trim() || defaultPlaceholder,
-          gallery: newProp.gallery || [],
+          gallery: Array.isArray(newProp.gallery) ? newProp.gallery : [],
+          featured: !!newProp.featured,
+          status: newProp.status || 'Disponível',
+          video_url: newProp.video_url?.trim() || null,
           is_active: newProp.is_active !== undefined ? newProp.is_active : true,
           is_promo: newProp.is_promo !== undefined ? newProp.is_promo : false,
           old_price: newProp.is_promo && newProp.old_price ? Number(newProp.old_price) : null,
@@ -130,7 +148,7 @@ const CatalogView: React.FC = () => {
         };
 
         // Try primary catalog schema
-        let result = editingItem 
+        let result = isValidEditingId
           ? await db.catalog('properties').update(payload).eq('id', editingItem.id)
           : await db.catalog('properties').insert([payload]);
 
@@ -154,16 +172,19 @@ const CatalogView: React.FC = () => {
               delete sanitizedPayload.is_promo;
               delete sanitizedPayload.old_price;
             }
+            if (errMsg.includes('video_url')) {
+              delete sanitizedPayload.video_url;
+            }
 
             // Retry on catalog schema with sanitized payload
-            let retryResult = editingItem
+            let retryResult = isValidEditingId
               ? await db.catalog('properties').update(sanitizedPayload).eq('id', editingItem.id)
               : await db.catalog('properties').insert([sanitizedPayload]);
 
             // Fallback 2: If catalog schema still fails or isn't exposed, try public schema
             if (retryResult.error) {
               console.warn("Retrying save on public.properties...");
-              const pubResult = editingItem
+              const pubResult = isValidEditingId
                 ? await supabase.from('properties').update(sanitizedPayload).eq('id', editingItem.id)
                 : await supabase.from('properties').insert([sanitizedPayload]);
 
@@ -183,7 +204,7 @@ const CatalogView: React.FC = () => {
                   status: payload.status,
                   featured: payload.featured || false
                 };
-                const lastResort = editingItem
+                const lastResort = isValidEditingId
                   ? await supabase.from('properties').update(minimalPayload).eq('id', editingItem.id)
                   : await supabase.from('properties').insert([minimalPayload]);
 
@@ -193,7 +214,7 @@ const CatalogView: React.FC = () => {
             setMessage({ type: 'success', text: 'Imóvel guardado com sucesso!' });
           } else {
             // If catalog schema is inaccessible, try public schema directly
-            const pubResult = editingItem
+            const pubResult = isValidEditingId
               ? await supabase.from('properties').update(payload).eq('id', editingItem.id)
               : await supabase.from('properties').insert([payload]);
 
@@ -260,10 +281,32 @@ const CatalogView: React.FC = () => {
         </button>
       </div>
 
+      {schemaNeedsSetup && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 flex items-start gap-4 text-amber-900">
+          <AlertCircle className="text-amber-600 shrink-0 mt-0.5" size={20} />
+          <div className="space-y-1 text-xs">
+            <p className="font-bold uppercase tracking-wider">Tabela de imóveis ainda não criada no Supabase</p>
+            <p className="text-amber-800">
+              Execute o script <code className="font-mono bg-amber-100 px-1.5 py-0.5 rounded">schema.sql</code> no SQL Editor do projeto Supabase conectado para criar as tabelas e iniciar o cadastro de imóveis do zero.
+            </p>
+          </div>
+        </div>
+      )}
+
       {loading ? (
         <div className="flex flex-col items-center justify-center py-24 gap-4">
           <Loader2 className="animate-spin text-market-blue" size={40} />
           <p className="text-[11px] font-bold text-market-slate uppercase tracking-widest animate-pulse">Sincronizando Base de Dados...</p>
+        </div>
+      ) : properties.length === 0 ? (
+        <div className="bg-white rounded-3xl border-2 border-dashed border-slate-200 p-16 text-center space-y-4">
+          <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center mx-auto text-market-blue">
+            <Building2 size={32} />
+          </div>
+          <h3 className="text-xl font-bold text-market-navy">Catálogo pronto para começar do zero</h3>
+          <p className="text-sm text-market-slate max-w-md mx-auto">
+            Nenhum imóvel cadastrado no momento. Clique em "Novo Imóvel" para publicar o primeiro ativo na plataforma.
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">

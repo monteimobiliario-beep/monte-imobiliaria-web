@@ -1,100 +1,67 @@
-import { GoogleGenAI, GenerateContentResponse } from "@google/genai";
+import { supabase } from './supabaseClient';
+
+const FALLBACK_DEFAULT =
+  "Monte AI: Indicadores operacionais estáveis. Prossiga com o acompanhamento de projetos e tesouraria.";
 
 /**
- * Função auxiliar para executar chamadas à API Gemini com lógica de re-tentativa (retry)
+ * Executa chamadas ao endpoint server-side do Monte AI mantendo chaves e prompts protegidos no servidor.
  */
-async function executeWithRetry(model: string, prompt: string, systemInstruction?: string, maxRetries = 2): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY || (import.meta as any).env?.VITE_GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'YOUR_GEMINI_API_KEY' || apiKey === 'your-gemini-api-key' || apiKey.length < 10) {
-    return "Monte AI: Indicadores operacionais sincronizados com o Supabase Cloud. Acompanhe o fluxo de caixa, imóveis e obras em tempo real.";
-  }
+async function postGeminiEndpoint(
+  endpoint: string,
+  payload: Record<string, unknown>,
+  fallbackMessage: string = FALLBACK_DEFAULT
+): Promise<string> {
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
 
-  for (let i = 0; i < maxRetries; i++) {
     try {
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build',
-          }
-        }
-      });
-      
-      const response: GenerateContentResponse = await ai.models.generateContent({
-        model: model,
-        contents: prompt,
-        config: {
-          systemInstruction: systemInstruction || "Você é um consultor estratégico de elite da Monte Imobiliária, uma empresa moçambicana líder em imobiliária, manutenção técnica e gestão hoteleira.",
-          temperature: 0.8,
-          topP: 0.95,
-        }
-      });
-
-      return response.text || "Monte AI: Análise concluída com sucesso.";
-    } catch (error: any) {
-      const errorMsg = error?.message || String(error);
-      
-      if (errorMsg.includes("400") || errorMsg.includes("403") || errorMsg.includes("API key not valid") || errorMsg.includes("API_KEY_INVALID")) {
-        return "Monte AI: Otimização operacional contínua recomendada. Mantenha os registros financeiros e de património atualizados.";
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        headers['Authorization'] = `Bearer ${session.access_token}`;
       }
-
-      if ((errorMsg.includes("500") || errorMsg.includes("fetch") || errorMsg.includes("Network")) && i < maxRetries - 1) {
-        await new Promise(resolve => setTimeout(resolve, Math.pow(2, i) * 800));
-        continue;
-      }
-      break;
+    } catch {
+      // Proceed without token; server will enforce auth
     }
+
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      return fallbackMessage;
+    }
+
+    const data = (await response.json()) as { text?: string };
+    return data?.text || fallbackMessage;
+  } catch {
+    return fallbackMessage;
   }
-  return "Monte AI: Indicadores operacionais estáveis. Prossiga com o acompanhamento de projetos e tesouraria.";
 }
 
 export const getStrategicInsight = async (context: string) => {
-  const prompt = `Analise estes dados da Monte Imobiliária e forneça uma diretriz executiva curta (máx 2 frases): ${context}.`;
-  return await executeWithRetry('gemini-3.8-flash', prompt);
+  return await postGeminiEndpoint('/api/gemini/strategic-insight', { context });
 };
 
 export const getFinancialInsights = async (financialData: any) => {
-  const prompt = `Analise estes indicadores financeiros da Monte Imobiliária e forneça 3 insights estratégicos rápidos em Português de Moçambique. 
-  Dados: Receita: ${financialData.revenue}MT, Despesa: ${financialData.expenses}MT, Lucro: ${financialData.profit}MT, Pendentes: ${financialData.receivable}MT.`;
-  return await executeWithRetry('gemini-3.8-flash', prompt);
+  return await postGeminiEndpoint('/api/gemini/financial-insights', { financialData });
 };
 
 export const chatWithMonteAI = async (userMessage: string, businessData: any) => {
-  const system = `Você é o Monte AI, o cérebro estratégico do ERP Monte Imobiliária. 
-  Dados Atuais: Receitas ${businessData.revenue}MT, Despesas ${businessData.expenses}MT, Staff ${businessData.employees}, Imóveis ${businessData.properties}.
-  Contexto: Beira, Moçambique. Seja profissional, direto e use Português de Moçambique quando apropriado.`;
-  
-  return await executeWithRetry('gemini-3.8-flash', userMessage, system);
+  return await postGeminiEndpoint('/api/gemini/chat', { userMessage, businessData });
 };
 
 export const generateJobDescription = async (jobTitle: string, area: string, location: string) => {
-  const prompt = `Gere uma descrição de vaga PROFISSIONAL para "${jobTitle}" na área de "${area}", para a Monte Imobiliária em "${location}".
-  
-  FORMATAÇÃO OBRIGATÓRIA (HTML):
-  - Use <h1> para o título principal.
-  - Use <h2> para secções como "Responsabilidades", "Qualificações" e "Oferta".
-  - Use <ul> e <li> para listas de requisitos e benefícios.
-  - Use <b> para destacar palavras-chave.
-  - NÃO use caracteres markdown como # ou **. Use APENAS TAGS HTML puras.
-  - Comece a resposta diretamente com o conteúdo da descrição em HTML.
-  
-  Seja persuasivo, profissional e use Português de Moçambique.`;
-  return await executeWithRetry('gemini-3.8-flash', prompt);
+  return await postGeminiEndpoint('/api/gemini/job-description', { jobTitle, area, location });
 };
 
 export const suggestTaskFromPrompt = async (userPrompt: string) => {
-  const system = `Você é o Coordenador de Operações da Monte Imobiliária. Sua missão é transformar pedidos simples em tarefas estruturadas.
-  Formato de resposta obrigatório:
-  TITULO: [Título curto e profissional]
-  PRIORIDADE: [Alta, Média ou Baixa]
-  DESCRICAO: [Lista de passos técnicos ou descrição detalhada]`;
-
-  const prompt = `Transforme este pedido em uma tarefa de gestão: "${userPrompt}"`;
-  return await executeWithRetry('gemini-3.8-flash', prompt, system);
+  return await postGeminiEndpoint('/api/gemini/suggest-task', { userPrompt });
 };
 
 export const enrichTaskDescription = async (title: string, currentDesc: string) => {
-  const system = `Você é um Redator Técnico Especializado da Monte Imobiliária. Melhore a descrição de tarefas para que fiquem profissionais, claras e executáveis.`;
-  const prompt = `Enriqueça tecnicamente esta tarefa: Título: "${title}". Descrição atual: "${currentDesc}". Forneça apenas a nova descrição.`;
-  return await executeWithRetry('gemini-3.8-flash', prompt, system);
+  return await postGeminiEndpoint('/api/gemini/enrich-task', { title, currentDesc });
 };
