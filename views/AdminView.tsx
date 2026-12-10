@@ -1,11 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  Shield, Edit, Wallet, 
-  LayoutDashboard, LayoutTemplate, 
-  Users as UsersIcon, UserCog, Database,
-  UserCheck, Award, Palette
-} from 'lucide-react';
-import { db } from '../supabaseClient';
+import { Database, UserCheck, Award, Palette, CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { db, registerAuthUserWithoutSessionSwitch } from '../supabaseClient';
 import { Employee, User } from '../types';
 import { useBranding } from '../BrandingContext';
 
@@ -17,16 +12,8 @@ import { AdminSettingsTab } from '../components/admin/AdminSettingsTab';
 import { AdminHealthTab } from '../components/admin/AdminHealthTab';
 import { AdminAuditModal } from '../components/admin/AdminAuditModal';
 import { AdminPermissionModal } from '../components/admin/AdminPermissionModal';
-
-const GRANULAR_PERMISSIONS: any[] = [
-  { id: 'dashboard.view', label: 'Ver Dashboard', category: 'Geral', description: 'Acesso à vista principal.', icon: <LayoutDashboard size={14} /> },
-  { id: 'catalog.view', label: 'Consultar Catálogo', category: 'Geral', description: 'Visualizar imóveis.', icon: <LayoutTemplate size={14} /> },
-  { id: 'catalog.manage', label: 'Gerir Catálogo', category: 'Negócio', description: 'Adicionar imóveis.', icon: <Edit size={14} /> },
-  { id: 'finance.view', label: 'Ver Financeiro', category: 'Negócio', description: 'Consultar balanços.', icon: <Wallet size={14} /> },
-  { id: 'hr.view', label: 'Ver RH', category: 'Recursos', description: 'Visualizar staff.', icon: <UsersIcon size={14} /> },
-  { id: 'hr.manage', label: 'Gerir RH', category: 'Recursos', description: 'Contratar staff.', icon: <UserCog size={14} /> },
-  { id: 'admin.access', label: 'Administração TI', category: 'Sistema', description: 'Gestão cloud.', icon: <Shield size={14} /> },
-];
+import { AdminCreateUserModal, CreateUserPayload } from '../components/admin/AdminCreateUserModal';
+import { getPermissionLabel, groupPermissionsByCategory } from '../components/admin/permissionsCatalog';
 
 const AdminView: React.FC<{ currentUser: User | null }> = ({ currentUser }) => {
   const [users, setUsers] = useState<Employee[]>([]);
@@ -35,6 +22,10 @@ const AdminView: React.FC<{ currentUser: User | null }> = ({ currentUser }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [editingUser, setEditingUser] = useState<Employee | null>(null);
   const [editingRole, setEditingRole] = useState<any>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [creatingUser, setCreatingUser] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [adminFeedback, setAdminFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [showAudit, setShowAudit] = useState(false);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
@@ -135,20 +126,120 @@ const AdminView: React.FC<{ currentUser: User | null }> = ({ currentUser }) => {
     logAction('HEALTH_CHECK', 'Sistema', 'Verificação de integridade concluída');
   }
 
+  const handleCreateUser = async (payload: CreateUserPayload) => {
+    setCreatingUser(true);
+    setCreateError(null);
+    setAdminFeedback(null);
+
+    try {
+      const cleanEmail = payload.email.trim().toLowerCase();
+      const alreadyInList = users.some(
+        (u) => (u.email || '').trim().toLowerCase() === cleanEmail
+      );
+      if (alreadyInList) {
+        setCreateError(`Já existe um utilizador registado no sistema com o e-mail "${cleanEmail}". Edite os pontos de acesso na lista.`);
+        setCreatingUser(false);
+        return;
+      }
+
+      const { error: insertError } = await db.hr('employees').insert([{
+        name: payload.name,
+        email: cleanEmail,
+        role: payload.role,
+        department: payload.department,
+        phone: payload.phone,
+        status: payload.status,
+        salary: 0,
+        avatar: '',
+        permissions: payload.permissions,
+      }]);
+
+      if (insertError) {
+        throw insertError;
+      }
+
+      let authNote = 'O utilizador poderá ativar a sua senha em /login → Criar Conta usando este e-mail.';
+      if (payload.createAuthAccount && payload.password) {
+        const authResult = await registerAuthUserWithoutSessionSwitch({
+          email: cleanEmail,
+          password: payload.password,
+          name: payload.name,
+        });
+        if (!authResult.ok) {
+          authNote = `Utilizador adicionado no sistema, mas houve um aviso ao criar a senha no Auth: ${authResult.message}`;
+        } else {
+          authNote = authResult.message;
+        }
+      }
+
+      const accessSummary = payload.permissions.map(getPermissionLabel).join(', ');
+      await logAction(
+        'USER_CREATE',
+        payload.name,
+        `Criado (${cleanEmail}) com acesso restrito a: ${accessSummary}`
+      );
+
+      setShowCreateModal(false);
+      await fetchInitialData();
+      setAdminFeedback({
+        type: 'success',
+        text: `Utilizador "${payload.name}" criado com ${payload.permissions.length} ponto(s) de acesso! ${authNote}`,
+      });
+    } catch (err: any) {
+      setCreateError(err?.message || 'Não foi possível criar o utilizador na base de dados.');
+    } finally {
+      setCreatingUser(false);
+    }
+  };
+
   const handleSavePerms = async () => {
     setSaving(true);
-    const target = editingUser || editingRole;
-    if (!target) {
+    setAdminFeedback(null);
+    try {
+      const target = editingUser || editingRole;
+      if (!target) {
+        setSaving(false);
+        return;
+      }
+      if (editingUser) {
+        const { error } = await db.hr('employees')
+          .update({
+            permissions: editingUser.permissions || [],
+            status: editingUser.status || 'Ativo',
+          })
+          .eq('id', editingUser.id);
+        if (error) throw error;
+        const accessSummary = (editingUser.permissions || []).length > 0
+          ? (editingUser.permissions || []).map(getPermissionLabel).join(', ')
+          : `Padrão do cargo (${editingUser.role})`;
+        await logAction(
+          'PERM_SYNC',
+          editingUser.name,
+          `Estado: ${editingUser.status || 'Ativo'} | Pontos de acesso: ${accessSummary}`
+        );
+      } else if (editingRole) {
+        const { error } = await db.core('roles')
+          .update({ permissions: editingRole.permissions || [] })
+          .eq('id', editingRole.id);
+        if (error) throw error;
+        await logAction('PERM_SYNC', editingRole.name || 'Role', 'Permissões padrão do cargo atualizadas');
+      }
+
+      setEditingUser(null);
+      setEditingRole(null);
+      await fetchInitialData();
+      setAdminFeedback({
+        type: 'success',
+        text: 'Pontos de acesso atualizados e sincronizados com sucesso!',
+      });
+    } catch (err: any) {
+      setAdminFeedback({
+        type: 'error',
+        text: err?.message || 'Falha ao guardar alterações de acesso.',
+      });
+    } finally {
       setSaving(false);
-      return;
     }
-    const table = editingUser ? db.hr('employees') : db.core('roles');
-    await table.update({ permissions: target.permissions || [] }).eq('id', target.id);
-    await logAction('PERM_SYNC', target.name || 'Role', 'Permissões atualizadas');
-    setSaving(false);
-    setEditingUser(null);
-    setEditingRole(null);
-    fetchInitialData();
   };
 
   const handleSaveBranding = async (e: React.FormEvent) => {
@@ -162,13 +253,7 @@ const AdminView: React.FC<{ currentUser: User | null }> = ({ currentUser }) => {
     }
   };
 
-  const groupedPermissions = useMemo(() => {
-    return GRANULAR_PERMISSIONS.reduce((acc, curr) => {
-      if (!acc[curr.category]) acc[curr.category] = [];
-      acc[curr.category].push(curr);
-      return acc;
-    }, {} as any);
-  }, []);
+  const groupedPermissions = useMemo(() => groupPermissionsByCategory(), []);
 
   const filteredAuditLogs = useMemo(() => {
     return auditLogs.filter((log: any) => {
@@ -183,25 +268,67 @@ const AdminView: React.FC<{ currentUser: User | null }> = ({ currentUser }) => {
     <div className="space-y-10 animate-in fade-in duration-700 pb-20 max-w-[1600px] mx-auto">
       <AdminHeader loading={loading} meshStyle={meshStyle} onAuditClick={() => setShowAudit(true)} onRefresh={fetchInitialData} />
 
+      {adminFeedback && (
+        <div
+          className={`p-4 md:p-5 rounded-2xl border flex items-center justify-between gap-4 text-xs font-bold shadow-sm ${
+            adminFeedback.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+              : 'bg-rose-50 border-rose-200 text-rose-700'
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            {adminFeedback.type === 'success' ? <CheckCircle2 size={18} className="shrink-0" /> : <AlertCircle size={18} className="shrink-0" />}
+            <span>{adminFeedback.text}</span>
+          </div>
+          <button type="button" onClick={() => setAdminFeedback(null)} className="p-1 opacity-70 hover:opacity-100">
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
       <div className="flex p-2 bg-white rounded-[2.5rem] border border-slate-100 w-full max-w-2xl mx-auto shadow-xl">
-         {['users', 'roles', 'settings', 'health'].map((tab: any) => (
-           <button key={tab} onClick={() => setActiveTab(tab)} className={`flex-1 py-4 rounded-[2rem] text-[10px] font-bold uppercase tracking-widest transition-all ${activeTab === tab ? 'bg-market-blue text-white shadow-lg' : 'text-market-slate'}`}>
-             {tab === 'users' && <UserCheck size={16} className="inline mr-2" />}
-             {tab === 'roles' && <Award size={16} className="inline mr-2" />}
-             {tab === 'settings' && <Palette size={16} className="inline mr-2" />}
-             {tab === 'health' && <Database size={16} className="inline mr-2" />}
-             {tab}
+         {[
+           { id: 'users', label: 'Utilizadores', icon: <UserCheck size={16} className="inline mr-2" /> },
+           { id: 'roles', label: 'Cargos Base', icon: <Award size={16} className="inline mr-2" /> },
+           { id: 'settings', label: 'Marca', icon: <Palette size={16} className="inline mr-2" /> },
+           { id: 'health', label: 'Sistema', icon: <Database size={16} className="inline mr-2" /> },
+         ].map((tab: any) => (
+           <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`flex-1 py-4 rounded-[2rem] text-[10px] font-bold uppercase tracking-widest transition-all ${activeTab === tab.id ? 'bg-market-blue text-white shadow-lg' : 'text-market-slate'}`}>
+             {tab.icon}
+             {tab.label}
            </button>
          ))}
       </div>
 
-      {activeTab === 'users' && <AdminUsersTab users={users} searchTerm={searchTerm} setSearchTerm={setSearchTerm} onEditUser={setEditingUser} meshStyle={meshStyle} />}
+      {activeTab === 'users' && (
+        <AdminUsersTab
+          users={users}
+          searchTerm={searchTerm}
+          setSearchTerm={setSearchTerm}
+          onEditUser={setEditingUser}
+          onAddUserClick={() => {
+            setCreateError(null);
+            setShowCreateModal(true);
+          }}
+          meshStyle={meshStyle}
+        />
+      )}
       {activeTab === 'roles' && <AdminRolesTab roles={roles} rolesLoading={loading} onEditRole={setEditingRole} meshStyle={meshStyle} />}
       {activeTab === 'settings' && <AdminSettingsTab tempSettings={tempSettings} setTempSettings={setTempSettings} isBrandingSaving={isBrandingSaving} handleSaveBranding={handleSaveBranding} meshStyle={meshStyle} />}
       {activeTab === 'health' && <AdminHealthTab dbHealth={dbHealth} isCheckingHealth={isCheckingHealth} checkSystemHealth={checkHealth} meshStyle={meshStyle} />}
 
       <AdminAuditModal show={showAudit} onClose={() => setShowAudit(false)} loading={loadingLogs} logs={filteredAuditLogs} filters={logFilters} setFilters={setLogFilters} sortOrder={logSort} setSortOrder={setLogSort} meshStyle={meshStyle} />
-      
+
+      <AdminCreateUserModal
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        onCreate={handleCreateUser}
+        roles={roles}
+        saving={creatingUser}
+        errorMessage={createError}
+        meshStyle={meshStyle}
+      />
+
       <AdminPermissionModal 
         editingUser={editingUser} 
         editingRole={editingRole} 
@@ -213,6 +340,18 @@ const AdminView: React.FC<{ currentUser: User | null }> = ({ currentUser }) => {
           const currentPerms = target?.permissions || [];
           const next = currentPerms.includes(id) ? currentPerms.filter((p: any) => p !== id) : [...currentPerms, id];
           editingUser ? setEditingUser({...editingUser, permissions: next}) : setEditingRole({...editingRole, permissions: next});
+        }}
+        onSetPermissions={(next) => {
+          if (editingUser) {
+            setEditingUser({ ...editingUser, permissions: next });
+          } else if (editingRole) {
+            setEditingRole({ ...editingRole, permissions: next });
+          }
+        }}
+        onChangeUserStatus={(nextStatus) => {
+          if (editingUser) {
+            setEditingUser({ ...editingUser, status: nextStatus });
+          }
         }}
         onResetToDefault={() => {
           if (editingUser) {

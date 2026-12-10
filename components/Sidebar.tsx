@@ -26,38 +26,45 @@ const Sidebar: React.FC<SidebarProps> = ({ user, isOpen, toggleSidebar }) => {
   
   const systemLogo = settings.logoUrl;
 
+  const userPerms = user.permissions || [];
+  const hasAdmin = userPerms.includes('admin.access');
+  const canFinance = hasAdmin || userPerms.includes('finance.view') || userPerms.includes('finance.manage');
+  const canHR = hasAdmin || userPerms.includes('hr.view') || userPerms.includes('hr.manage');
+  const canCatalog = hasAdmin || userPerms.includes('catalog.view') || userPerms.includes('catalog.manage');
+
   useEffect(() => {
     fetchMiniStats();
-  }, []);
+  }, [canFinance, canHR, canCatalog]);
 
   async function fetchMiniStats() {
     try {
       const [txRes, empRes, propRes] = await Promise.all([
-        supabase.from('transactions').select('amount').eq('type', 'RECEITA'),
-        supabase.from('employees').select('*', { count: 'exact', head: true }),
-        supabase.from('properties').select('*', { count: 'exact', head: true })
+        canFinance ? supabase.from('transactions').select('amount').eq('type', 'RECEITA') : Promise.resolve({ data: [] }),
+        canHR ? supabase.from('employees').select('*', { count: 'exact', head: true }) : Promise.resolve({ count: 0 }),
+        canCatalog ? supabase.from('properties').select('*', { count: 'exact', head: true }) : Promise.resolve({ count: 0 }),
       ]);
-      const rev = (txRes.data || []).reduce((a, b) => a + Number(b.amount || 0), 0);
+      const rev = ((txRes as any)?.data || []).reduce((a: number, b: any) => a + Number(b.amount || 0), 0);
       setStats({
         revenue: rev,
-        employees: empRes.count || 0,
-        properties: propRes.count || 0
+        employees: (empRes as any)?.count || 0,
+        properties: (propRes as any)?.count || 0
       });
     } catch (e) {}
   }
 
   const allHubItems = [
+    { label: 'Dashboard', sub: 'Painel', val: 'Início', path: '/dashboard', icon: <Zap size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['dashboard.view'] },
     { label: t('side.finance'), sub: t('side.finance.sub'), val: `${(stats.revenue/1000).toFixed(0)}k`, path: '/finance', icon: <Wallet size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['finance.view', 'finance.manage'] },
     { label: t('side.hr'), sub: t('side.hr.sub'), val: stats.employees.toString(), path: '/hr', icon: <Users size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['hr.view', 'hr.manage'] },
     { label: t('side.properties'), sub: t('side.props.sub'), val: stats.properties.toString(), path: '/catalog', icon: <LayoutTemplate size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['catalog.view', 'catalog.manage'] },
-    { label: t('side.projects'), sub: t('side.projects.sub'), val: 'V14', path: '/projects', icon: <Briefcase size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['projects.view', 'projects.manage'] },
-    { label: t('side.fleet'), sub: t('side.fleet.sub'), val: 'Active', path: '/fleet', icon: <Truck size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['fleet.view', 'fleet.manage'] },
-    { label: t('side.admin'), sub: t('side.admin.sub'), val: 'v15', path: '/admin', icon: <Settings2 size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['admin.access'] },
+    { label: t('side.projects'), sub: t('side.projects.sub'), val: 'Obras', path: '/projects', icon: <Briefcase size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['projects.view', 'projects.manage'] },
+    { label: t('side.fleet'), sub: t('side.fleet.sub'), val: 'Frota', path: '/fleet', icon: <Truck size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['fleet.view', 'fleet.manage'] },
+    { label: 'Planos', sub: 'Metas & KPIs', val: 'OKR', path: '/plans', icon: <RefreshCw size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['plans.view', 'plans.manage'] },
+    { label: t('side.admin'), sub: t('side.admin.sub'), val: 'Core', path: '/admin', icon: <Settings2 size={20} />, activeColor: 'bg-market-blue', glowColor: 'shadow-market-blue/40', perms: ['admin.access'] },
   ];
 
-  const userPerms = user.permissions || [];
   const hubItems = allHubItems.filter(
-    (item) => userPerms.includes('admin.access') || item.perms.some((p) => userPerms.includes(p))
+    (item) => hasAdmin || item.perms.some((p) => userPerms.includes(p))
   );
 
   return (

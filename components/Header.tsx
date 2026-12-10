@@ -29,10 +29,10 @@ const Header: React.FC<HeaderProps> = ({ user, onLogout, onOpenSidebar }) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const navigate = useNavigate();
 
-  const canViewHrNotifications =
-    (user.permissions || []).includes('admin.access') ||
-    (user.permissions || []).includes('hr.view') ||
-    (user.permissions || []).includes('hr.manage');
+  const perms = user.permissions || [];
+  const hasAdmin = perms.includes('admin.access');
+  const canViewHrNotifications = hasAdmin || perms.includes('hr.view') || perms.includes('hr.manage');
+  const canSearchCatalog = hasAdmin || perms.includes('catalog.view') || perms.includes('catalog.manage');
 
   useEffect(() => {
     audioRef.current = new Audio(NOTIFICATION_SOUND);
@@ -50,8 +50,7 @@ const Header: React.FC<HeaderProps> = ({ user, onLogout, onOpenSidebar }) => {
         setTimeout(() => setShowNotificationPopup(false), 5000);
       })
       .on('postgres_changes' as any, { event: 'INSERT', table: 'properties' }, (payload: any) => {
-        const adminRoles = [UserRole.ADMIN, UserRole.CEO, UserRole.MANAGER];
-        if (adminRoles.includes(user.role)) {
+        if (canSearchCatalog) {
           setLastAddedProperty(payload.new as Property);
           setShowPropertyNotification(true);
           if (audioRef.current) audioRef.current.play().catch(() => {});
@@ -68,7 +67,7 @@ const Header: React.FC<HeaderProps> = ({ user, onLogout, onOpenSidebar }) => {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [user.role, canViewHrNotifications]);
+  }, [canViewHrNotifications, canSearchCatalog]);
 
   async function fetchInitialUnread() {
     if (!canViewHrNotifications) return;
@@ -148,57 +147,61 @@ const Header: React.FC<HeaderProps> = ({ user, onLogout, onOpenSidebar }) => {
            <span className="hidden lg:block text-[10px] font-black uppercase tracking-widest text-market-navy">Monte <span className="text-market-blue">Hub</span></span>
         </div>
 
-        <div className="h-4 w-px bg-slate-100 mx-2 hidden sm:block"></div>
-        
-        <div ref={searchRef} className="hidden sm:flex relative max-w-xs w-full">
-          <span className="absolute inset-y-0 left-2.5 flex items-center text-slate-400">
-            {isSearching ? <Loader2 size={12} className="animate-spin text-market-blue" /> : <Search size={12} />}
-          </span>
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onFocus={() => query.length >= 2 && setShowResults(true)}
-            placeholder={t('header.search')}
-            className="w-full pl-8 pr-8 py-1.5 rounded-lg focus:outline-none focus:ring-2 focus:ring-market-blue/10 border transition-all text-[11px] font-bold bg-slate-50 border-slate-200 text-slate-900"
-          />
-          {query && (
-            <button 
-              onClick={() => {setQuery(''); setResults([]);}} 
-              className="absolute inset-y-0 right-2.5 flex items-center text-slate-400 hover:text-slate-600"
-            >
-              <X size={12} />
-            </button>
-          )}
+        {canSearchCatalog && (
+          <>
+            <div className="h-4 w-px bg-slate-100 mx-2 hidden sm:block"></div>
+            
+            <div ref={searchRef} className="hidden sm:flex relative max-w-xs w-full">
+              <span className="absolute inset-y-0 left-2.5 flex items-center text-slate-400">
+                {isSearching ? <Loader2 size={12} className="animate-spin text-market-blue" /> : <Search size={12} />}
+              </span>
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onFocus={() => query.length >= 2 && setShowResults(true)}
+                placeholder={t('header.search')}
+                className="w-full pl-8 pr-8 py-1.5 rounded-lg focus:outline-none focus:ring-2 focus:ring-market-blue/10 border transition-all text-[11px] font-bold bg-slate-50 border-slate-200 text-slate-900"
+              />
+              {query && (
+                <button 
+                  onClick={() => {setQuery(''); setResults([]);}} 
+                  className="absolute inset-y-0 right-2.5 flex items-center text-slate-400 hover:text-slate-600"
+                >
+                  <X size={12} />
+                </button>
+              )}
 
-          {showResults && (query.length >= 2) && (
-            <div className="absolute top-full left-0 right-0 mt-1 rounded-xl shadow-xl border overflow-hidden animate-in fade-in slide-in-from-top-1 duration-200 bg-white border-slate-100 shadow-slate-200/50">
-              <div className="max-h-[300px] overflow-y-auto custom-scrollbar">
-                {results.length > 0 ? (
-                  results.map((prop) => (
-                    <button
-                      key={prop.id}
-                      onClick={() => handleSelectResult(prop.id)}
-                      className="w-full flex items-center gap-3 p-2.5 transition-colors text-left border-b last:border-0 group hover:bg-slate-50 border-slate-50"
-                    >
-                      <img 
-                        src={prop.image || null} 
-                        alt="" 
-                        className="w-7 h-7 rounded-md object-cover shadow-sm"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-[11px] font-bold truncate text-slate-900">{prop.title}</p>
-                        <p className="text-[9px] text-slate-500 truncate">{prop.location}</p>
-                      </div>
-                    </button>
-                  ))
-                ) : (
-                  <div className="p-4 text-center text-slate-400 text-[10px] italic font-bold">{t('header.no_results')}</div>
-                )}
-              </div>
+              {showResults && (query.length >= 2) && (
+                <div className="absolute top-full left-0 right-0 mt-1 rounded-xl shadow-xl border overflow-hidden animate-in fade-in slide-in-from-top-1 duration-200 bg-white border-slate-100 shadow-slate-200/50">
+                  <div className="max-h-[300px] overflow-y-auto custom-scrollbar">
+                    {results.length > 0 ? (
+                      results.map((prop) => (
+                        <button
+                          key={prop.id}
+                          onClick={() => handleSelectResult(prop.id)}
+                          className="w-full flex items-center gap-3 p-2.5 transition-colors text-left border-b last:border-0 group hover:bg-slate-50 border-slate-50"
+                        >
+                          <img 
+                            src={prop.image || undefined} 
+                            alt="" 
+                            className="w-7 h-7 rounded-md object-cover shadow-sm"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[11px] font-bold truncate text-slate-900">{prop.title}</p>
+                            <p className="text-[9px] text-slate-500 truncate">{prop.location}</p>
+                          </div>
+                        </button>
+                      ))
+                    ) : (
+                      <div className="p-4 text-center text-slate-400 text-[10px] italic font-bold">{t('header.no_results')}</div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          </>
+        )}
       </div>
 
       <div className="flex items-center gap-3">
@@ -210,12 +213,19 @@ const Header: React.FC<HeaderProps> = ({ user, onLogout, onOpenSidebar }) => {
           {language.toUpperCase()}
         </button>
 
-        <button className="relative p-1.5 rounded-lg transition-all text-slate-400 hover:text-market-blue hover:bg-slate-50">
-          <Bell size={16} className={unreadApplications > 0 ? "text-indigo-500 animate-pulse" : ""} />
-          {unreadApplications > 0 && (
-            <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-red-500 border-2 border-white rounded-full"></span>
-          )}
-        </button>
+        {canViewHrNotifications && (
+          <button
+            type="button"
+            onClick={() => navigate('/hr')}
+            title="Ver candidaturas e alertas de RH"
+            className="relative p-1.5 rounded-lg transition-all text-slate-400 hover:text-market-blue hover:bg-slate-50"
+          >
+            <Bell size={16} className={unreadApplications > 0 ? "text-indigo-500 animate-pulse" : ""} />
+            {unreadApplications > 0 && (
+              <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-red-500 border-2 border-white rounded-full"></span>
+            )}
+          </button>
+        )}
         
         <div className="h-4 w-px bg-slate-200 mx-1"></div>
 

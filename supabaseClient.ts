@@ -276,6 +276,72 @@ export const db = {
   public: (table: string) => supabaseInstance.from(table)
 };
 
+export interface IsolatedSignupResult {
+  ok: boolean;
+  alreadyExists?: boolean;
+  needsEmailConfirmation?: boolean;
+  message: string;
+}
+
+/**
+ * Regista credenciais no Supabase Auth sem alterar nem substituir a sessão ativa do administrador.
+ */
+export async function registerAuthUserWithoutSessionSwitch(params: {
+  email: string;
+  password: string;
+  name: string;
+}): Promise<IsolatedSignupResult> {
+  const cleanEmail = params.email.trim().toLowerCase();
+  const cleanName = params.name.trim() || cleanEmail.split('@')[0];
+
+  try {
+    const response = await resilientFetch(`${supabaseUrl}/auth/v1/signup`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+      },
+      body: JSON.stringify({
+        email: cleanEmail,
+        password: params.password,
+        data: { name: cleanName },
+      }),
+    });
+
+    const data = await response.json().catch(() => ({}));
+    const rawMsg = String(data?.msg || data?.message || data?.error_description || data?.error || '');
+
+    if (!response.ok) {
+      if (rawMsg.toLowerCase().includes('already registered') || rawMsg.toLowerCase().includes('already exists')) {
+        return {
+          ok: true,
+          alreadyExists: true,
+          message: 'O utilizador já tinha conta de autenticação no Supabase; as permissões do sistema foram aplicadas ao e-mail.',
+        };
+      }
+      return {
+        ok: false,
+        message: rawMsg || 'Não foi possível criar as credenciais de login no Supabase Auth.',
+      };
+    }
+
+    const hasImmediateSession = Boolean(data?.access_token || data?.session?.access_token);
+    return {
+      ok: true,
+      needsEmailConfirmation: !hasImmediateSession,
+      message: hasImmediateSession
+        ? 'Credenciais criadas e acesso imediato ativado.'
+        : 'Credenciais criadas. Se a confirmação de e-mail estiver ativa no Supabase, o utilizador deve confirmar o link enviado.',
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      message: err?.message || 'Erro de rede ao registar credenciais de acesso.',
+    };
+  }
+}
+
 export const supabase = supabaseInstance;
 export const SUPABASE_CONFIG_INFO = {
   url: supabaseUrl,

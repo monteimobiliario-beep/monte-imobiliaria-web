@@ -437,7 +437,7 @@ const App: React.FC = () => {
       } />
 
       {/* ERP Routes (authenticated + permission guarded) */}
-      <Route path="/dashboard" element={guardErpRoute(<DashboardView />)} />
+      <Route path="/dashboard" element={guardErpRoute(<DashboardView user={currentUser} />)} />
       <Route path="/catalog" element={guardErpRoute(<CatalogView />, ['catalog.view', 'catalog.manage'])} />
       <Route path="/finance" element={guardErpRoute(<FinanceView />, ['finance.view', 'finance.manage'])} />
       <Route path="/beneficiaries" element={guardErpRoute(<BeneficiariesView />, ['finance.view', 'finance.manage', 'projects.view', 'projects.manage'])} />
@@ -445,7 +445,7 @@ const App: React.FC = () => {
       <Route path="/fleet" element={guardErpRoute(<FleetView />, ['fleet.view', 'fleet.manage'])} />
       <Route path="/projects" element={guardErpRoute(<ProjectsView />, ['projects.view', 'projects.manage'])} />
       <Route path="/plans" element={guardErpRoute(<PlansView />, ['plans.view', 'plans.manage'])} />
-      <Route path="/reports" element={guardErpRoute(<ReportsView />, ['finance.view', 'finance.manage', 'hr.view', 'projects.view', 'admin.access'])} />
+      <Route path="/reports" element={guardErpRoute(<ReportsView />, ['finance.view', 'finance.manage', 'hr.view', 'hr.manage', 'projects.view', 'projects.manage', 'admin.access'])} />
       <Route path="/overview" element={guardErpRoute(<OverviewView />, ['dashboard.view', 'admin.access'])} />
       <Route path="/admin" element={guardErpRoute(<AdminView currentUser={currentUser} />, ['admin.access'])} />
 

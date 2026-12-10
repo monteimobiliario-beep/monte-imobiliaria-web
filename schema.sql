@@ -562,11 +562,15 @@ AS $$
         WHERE lower(trim(e.email)) = public.current_staff_email()
           AND coalesce(e.status, 'Ativo') NOT IN ('Inativo', 'Suspenso')
           AND (
-            e.role IN ('Administrador de Sistema', 'Director Executivo (CEO)')
-            OR coalesce(e.permissions, '[]'::jsonb) ? required_perm
-            OR coalesce(e.permissions, '[]'::jsonb) ? 'admin.access'
-            OR coalesce(r.permissions, '[]'::jsonb) ? required_perm
-            OR coalesce(r.permissions, '[]'::jsonb) ? 'admin.access'
+            CASE
+              WHEN jsonb_typeof(e.permissions) = 'array' AND jsonb_array_length(e.permissions) > 0 THEN
+                e.permissions ? required_perm
+                OR e.permissions ? 'admin.access'
+              ELSE
+                e.role IN ('Administrador de Sistema', 'Director Executivo (CEO)')
+                OR coalesce(r.permissions, '[]'::jsonb) ? required_perm
+                OR coalesce(r.permissions, '[]'::jsonb) ? 'admin.access'
+            END
           )
       )
     );
