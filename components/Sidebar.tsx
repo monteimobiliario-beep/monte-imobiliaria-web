@@ -171,7 +171,7 @@ const Sidebar: React.FC<SidebarProps> = ({ user, isOpen, toggleSidebar }) => {
                   </div>
                </div>
             </div>
-            <p className="text-center mt-2 text-[5px] font-black text-slate-800 uppercase tracking-[0.6em]">Monte Hub v15.5</p>
+            <p className="text-center mt-2 text-[5px] font-black text-slate-800 uppercase tracking-[0.6em]">Monte Imobiliária</p>
           </div>
         </div>
       </aside>

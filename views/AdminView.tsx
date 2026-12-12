@@ -158,7 +158,7 @@ const AdminView: React.FC<{ currentUser: User | null }> = ({ currentUser }) => {
         throw insertError;
       }
 
-      let authNote = 'O utilizador poderá ativar a sua senha em /login → Criar Conta usando este e-mail.';
+      let authNote = 'Utilizador pré-registado na equipa; defina ou envie a senha pela Administração.';
       if (payload.createAuthAccount && payload.password) {
         const authResult = await registerAuthUserWithoutSessionSwitch({
           email: cleanEmail,

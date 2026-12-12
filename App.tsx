@@ -331,7 +331,7 @@ const App: React.FC = () => {
             />
           </div>
           <span className="mt-3 text-[10px] font-black uppercase tracking-[0.2em] text-market-navy animate-pulse">
-            Monte Imobiliária <span className="text-market-blue">Hub</span>
+            Monte <span className="text-market-blue">Imobiliária</span>
           </span>
         </div>
       </div>

@@ -435,7 +435,7 @@ const HRView: React.FC = () => {
   if (loading && activeTab === 'employees') return (
     <div className="h-[60vh] flex flex-col items-center justify-center gap-6">
       <Loader2 className="animate-spin text-market-blue" size={48} />
-      <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em] animate-pulse">{t('dash.syncing')} Staff Hub</p>
+      <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em] animate-pulse">{t('dash.syncing')} Recursos Humanos</p>
     </div>
   );
 
@@ -449,7 +449,7 @@ const HRView: React.FC = () => {
             <div className="w-1.5 h-6 bg-market-blue rounded-full"></div>
             <p className="text-[10px] text-market-blue font-black uppercase tracking-[0.4em]">{t('hr.title')}</p>
           </div>
-          <h1 className="text-3xl md:text-4xl font-black text-market-navy tracking-tight">Monte <span className="italic font-display font-light text-market-blue">Staff</span> Hub</h1>
+          <h1 className="text-3xl md:text-4xl font-black text-market-navy tracking-tight">Monte <span className="italic font-display font-light text-market-blue">Imobiliária</span></h1>
         </div>
         
         <div className="flex flex-col sm:flex-row gap-3 items-center">

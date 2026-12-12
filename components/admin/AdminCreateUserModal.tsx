@@ -237,7 +237,7 @@ export const AdminCreateUserModal: React.FC<AdminCreateUserModalProps> = ({
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="carlos@monteimobiliaria.com"
+                    placeholder="utilizador@exemplo.com"
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-3.5 py-3.5 text-sm font-medium outline-none focus:ring-4 focus:ring-market-blue/10 focus:border-market-blue transition-all"
                   />
                 </div>
@@ -340,7 +340,7 @@ export const AdminCreateUserModal: React.FC<AdminCreateUserModalProps> = ({
                       : 'text-slate-500 hover:text-market-navy'
                   }`}
                 >
-                  Utilizador Define no 1º Acesso
+                  Apenas Pré-Registo
                 </button>
               </div>
             </div>
@@ -390,7 +390,7 @@ export const AdminCreateUserModal: React.FC<AdminCreateUserModalProps> = ({
               </div>
             ) : (
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/70 text-xs font-medium text-slate-600">
-                O e-mail será pré-autorizado no sistema com os pontos de acesso selecionados abaixo. No primeiro acesso, o utilizador acede a <span className="font-bold text-market-navy">/login → Criar Conta</span> com este e-mail para escolher a sua própria senha.
+                O e-mail será registado na base interna com os pontos de acesso selecionados abaixo. Como a criação pública de contas está desativada, utilize <strong className="text-market-navy">Definir Senha Agora</strong> ou configure as credenciais deste utilizador no painel de autenticação.
               </div>
             )}
           </div>

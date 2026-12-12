@@ -58,7 +58,7 @@ export const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           parsed.faviconUrl = 'https://i.ibb.co/324wtnf/fivicom-monte.png';
           changed = true;
         }
-        if (parsed.companyName === 'Monte Hub') {
+        if (!parsed.companyName || parsed.companyName.toLowerCase().includes('hub')) {
           parsed.companyName = 'Monte Imobiliária';
           changed = true;
         }

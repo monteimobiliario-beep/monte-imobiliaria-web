@@ -144,7 +144,7 @@ const Header: React.FC<HeaderProps> = ({ user, onLogout, onOpenSidebar }) => {
            <div className="w-12 h-12 flex items-center justify-center transition-all">
              <img src={systemLogo || undefined} alt="Logo" className="w-full h-full object-contain" onError={(e) => (e.target as HTMLImageElement).src = 'https://raw.githubusercontent.com/lucide-react/lucide/main/icons/building-2.svg'} />
            </div>
-           <span className="hidden lg:block text-[10px] font-black uppercase tracking-widest text-market-navy">Monte <span className="text-market-blue">Hub</span></span>
+           <span className="hidden lg:block text-[10px] font-black uppercase tracking-widest text-market-navy">Monte <span className="text-market-blue">Imobiliária</span></span>
         </div>
 
         {canSearchCatalog && (

@@ -371,7 +371,7 @@ const translations: TranslationDict = {
   'fin.general': { pt: 'Geral', en: 'General' },
 
   // HR Module
-  'hr.hub': { pt: 'Monte Staff Hub', en: 'Monte Staff Hub' },
+  'hr.hub': { pt: 'Monte Imobiliária', en: 'Monte Imobiliária' },
   'hr.staff': { pt: 'Corpo Ativo', en: 'Active Staff' },
   'hr.vacancies': { pt: 'Vagas', en: 'Vacancies' },
   'hr.applications': { pt: 'Candidaturas', en: 'Applications' },
